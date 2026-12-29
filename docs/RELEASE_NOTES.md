@@ -4,14 +4,21 @@ Bail Out the Sea is a finished incremental game with one verb: dip, lift, throw.
 
 **[Play in the browser](https://nearbycoder.github.io/bail-out-the-sea/play/)** · [About the game](https://nearbycoder.github.io/bail-out-the-sea/)
 
+### New in 1.0.1
+
+- Smoother on Low and Medium, which is what browsers and phones use: the picture is drawn once, no longer twice, and the reflection costs less.
+- Larger text on desktops, the first move in plain words, and a title that leaves the barge in view.
+- The shop has its own light. The smokers can be seen. The moon no longer burns the water white.
+- In the browser the music is fetched when it is needed, so the game starts after a smaller download.
+
 ### Downloads
 
 | File | For |
 | --- | --- |
-| `bail-out-the-sea-1.0.0-windows.zip` | Windows 10 or 11, 64-bit |
-| `bail-out-the-sea-1.0.0-mac.zip` | Mac with Apple silicon (M1 or newer) |
-| `bail-out-the-sea-1.0.0-linux.zip` | Linux, 64-bit x86 |
-| `bail-out-the-sea-1.0.0-android.apk` | Android 8 or newer, 64-bit phones and tablets |
+| `bail-out-the-sea-1.0.1-windows.zip` | Windows 10 or 11, 64-bit |
+| `bail-out-the-sea-1.0.1-mac.zip` | Mac with Apple silicon (M1 or newer) |
+| `bail-out-the-sea-1.0.1-linux.zip` | Linux, 64-bit x86 |
+| `bail-out-the-sea-1.0.1-android.apk` | Android 8 or newer, 64-bit phones and tablets |
 | `SHA256SUMS.txt` | Checksums: `sha256sum -c SHA256SUMS.txt` |
 
 ### Your computer will ask first
