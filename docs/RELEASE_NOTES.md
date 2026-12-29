@@ -9,6 +9,7 @@ Bail Out the Sea is a finished incremental game with one verb: dip, lift, throw.
 - Smoother on Low and Medium, which is what browsers and phones use: the picture is drawn once, no longer twice, and the reflection costs less.
 - Larger text on desktops, the first move in plain words, and a title that leaves the barge in view.
 - The shop has its own light. The smokers can be seen. The moon no longer burns the water white.
+- The last pull on the plug says what to do until it has gone well once.
 - In the browser the music is fetched when it is needed, so the game starts after a smaller download.
 
 ### Downloads
