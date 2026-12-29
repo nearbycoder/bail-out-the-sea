@@ -50,7 +50,7 @@ namespace Bail
         /// <summary>Somebody else has her hands: the bucket is put down as it is.</summary>
         bool Taken => !Enabled || g.Ctl.Blocked || g.Machines.Placing || g.Tools.Active || g.Tools.Current != Tool.Bucket || g.Walk.On_ || g.Tide.Running || g.Ending.Running;
         /// <summary>A page is open or the boat is moving on: what is in the bucket is still thrown, the next one waits. A finger that stays down goes on afterwards.</summary>
-        bool Wait => g.Ui.Modal || g.Work.Moving || g.Work.Leaving || g.Cam.Now is not (CameraRig.Shot.Work or CameraRig.Shot.Script);
+        bool Wait => g.Ui.Modal || g.Work.Moving || g.Cam.Now is not (CameraRig.Shot.Work or CameraRig.Shot.Script);
         /// <summary>There is water in the bucket or in the air.</summary>
         public bool Afloat { get { if (st is not (St.Rest or St.Follow)) return true; for (int i = 0; i < shots.Length; i++) if (shots[i].On) return true; return false; } }
         /// <summary>Do one whole scoop and throw at this mouth.</summary>
@@ -65,7 +65,7 @@ namespace Bail
         void Read(bool taken, bool wait, float dt)
         {
             var c = g.Ctl; bool was = grip; if (taken) { grip = false; queued = false; want = false; if (was) manual = false; if (st is St.Dip or St.Fill or St.Hold) { if (st != St.Dip) g.Fx.Drops(vp, Vector3.down, 6, .08f); Full = 0; wet = 0; Go(St.Rest); } return; }
-            if (wait) { grip = false; queued = false; pressAge += dt; want = want && (c.Held || c.ActHeld) && !g.Ui.Modal; if (was) gusto = .3f; if (want && st == St.Rest) manual = false; if (c.Down && !c.OverUi && !g.Ui.Modal && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; moved = false; } return; }
+            if (wait) { grip = false; queued = false; pressAge += dt; want = want && (c.Held || c.ActHeld) && !g.Ui.Modal; if (was) gusto = .3f; if (want && st == St.Rest) { manual = moved = false; pressPos = c.Pos; } if (c.Down && !c.OverUi && !g.Ui.Modal && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; moved = false; } return; }
             if (c.Down && !c.OverUi && !g.Machines.Over(c.Pos) && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; manual = moved = false; float q = Mouth(c.Pos, 1.1f, out var m); tapped = q > .25f; if (tapped) { Aimed = m; aimMouth = true; } nextDip = DipAt(c.Pos, tapped || g.Cam.Sky); swings = 0; queued = true; }
             if (c.Act) { want = true; pressAge = 0; manual = moved = false; nextDip = DipAt(default, true); swings = 0; queued = true; }
             grip = want && (c.Held || c.ActHeld); if (!grip) want = false; pressAge += dt; if (st == St.Rest && !queued && !grip) nextDip = dipHome();
@@ -111,7 +111,7 @@ namespace Bail
             at += dt; for (int guard = 0; guard < 8; guard++)
             {
                 float len = Share(st);
-                if (st == St.Rest) { at = Mathf.Min(at, dt); if (free && (queued || grip) && cool <= Share(St.Dip) + Share(St.Fill) + Share(St.Hold) + Share(St.Wind) + Share(St.Swing) + .001f) { queued = false; dip = nextDip; if (Off > 1 && !moved) aimMouth = true; Go(St.Dip); } else return; }
+                if (st == St.Rest) { at = Mathf.Min(at, dt); if (free && !g.Work.Leaving && (queued || grip) && cool <= Share(St.Dip) + Share(St.Fill) + Share(St.Hold) + Share(St.Wind) + Share(St.Swing) + .001f) { queued = false; dip = nextDip; if (Off > 1 && !moved) aimMouth = true; Go(St.Dip); } else return; }
                 else if (at < len) return;
                 else if (st == St.Dip) { at -= len; var w = DipWorld(); g.Sea.Ripple(w, Mathf.Lerp(.22f, 1, Tier / 7f)); g.Fx.Drops(w, Vector3.up * (1.6f + Tier * .3f), 5 + Tier * 2, .06f + sizeW * .03f); g.Fx.Foam(w, .3f + sizeW * .6f, .7f); Bus.Dip?.Invoke(w); g.Work.Recoil(Vector3.down, .02f + Tier * .01f); fillTold = 0; Keep(St.Fill); }
                 else if (st == St.Fill) { at -= len; Full = 1; Bus.Fill?.Invoke(1); var w = DipWorld(); Bus.Lift?.Invoke(w); g.Sea.Ripple(w, Mathf.Lerp(.3f, 1.1f, Tier / 7f)); wet = 1; Keep(St.Hold); }
@@ -196,7 +196,7 @@ namespace Bail
             s.On = false; var p = s.End; bool wall = g.Work.AtWall; var c = g.Sim.Throw(s.D, s.Fill, s.Off, s.Gusto, s.Dist, s.Skips, s.Auto); bool hit = !c.Missed; bool sea = !hit && !OnRaft(p); float size = s.Size;
             if (sea) { g.Fx.Splash(p, size, true); g.Sea.Ripple(p, .25f + size * .8f); }
             else if (wall) { g.Fx.Splash(p + Vector3.up * .06f, Mathf.Max(.3f, size), false); g.Fx.Mist(p + Vector3.up * .4f, .9f + size); g.Fx.Foam(p + Vector3.up * .02f, 1.5f + size, 1.1f); for (int i = 0; i < 5; i++) g.Fx.Drops(p + new Vector3(R(-1, 1), .15f, -.5f), new Vector3(R(-.6f, .6f), R(.8f, 2), R(-3.4f, -2)), 3, .11f); }
-            else { g.Fx.Splash(p, Mathf.Max(.24f, size * .85f), false); if (hit) { g.Work.Struck(s.D, (c.Clean ? .8f : .4f) + size * .3f); if (s.D == Dest.Sky) g.Fx.Steam(p + Vector3.up * .4f, .8f + size); else if (s.D == Dest.Gardens) g.Fx.Leaves(p + Vector3.up * .3f, 5 + (int)(size * 14)); } }
+            else { g.Fx.Splash(p, Mathf.Max(.26f, size * .85f) * (c.Clean ? 1.25f : 1), false); if (c.Clean) { g.Fx.Drops(p, Vector3.up * 5.5f, 14, .12f); g.Fx.Mist(p + Vector3.up * .3f, 1); } if (hit) { g.Work.Struck(s.D, (c.Clean ? .8f : .4f) + size * .3f); if (s.D == Dest.Sky) g.Fx.Steam(p + Vector3.up * .4f, .8f + size); else if (s.D == Dest.Gardens) g.Fx.Leaves(p + Vector3.up * .3f, 5 + (int)(size * 14)); } }
             if (s.Ice && !sea) g.Fx.Sparkle(p, 8, new Color(.7f, .95f, 1.3f)); Bus.Splash?.Invoke(p, size, sea); Bus.Caught?.Invoke(c, p); Bus.Shake?.Invoke((c.Clean ? .05f : .025f) + size * size * .4f);
             if (c.Coin > 0) { g.Fx.PopCoin(p + Vector3.up * .4f, c.Coin, c.Clean); g.Fx.Coins(p + Vector3.up * .2f, Mathf.Clamp(2 + (int)(size * 6), 2, 9)); }
             if (c.Clean) { g.Fx.Ring(p + Vector3.up * .12f, g.Work.MouthRadius(s.D) * (wall ? .6f : 1.25f), Fx.Gold * 1.6f, .7f); g.Fx.Ring(p + Vector3.up * .16f, g.Work.MouthRadius(s.D) * (wall ? .4f : .8f), Fx.Gold, .5f); g.Fx.Sparkle(p + Vector3.up * .2f, 10 + Mathf.Min(20, c.Streak), Fx.Gold * 1.4f); if (c.Streak > 0 && c.Streak % 10 == 0) g.Work.Hero_.Cheer(.7f); }
@@ -243,7 +243,7 @@ namespace Bail
     /// <summary>The water inside the vessel, by the sea's own BucketWater.</summary>
     sealed class Water
     {
-        readonly BucketWater w; readonly GameObject o; public Water(Transform model, (float rim, float low, float x, float z, float narrow) q, float k) { o = new GameObject("wet"); o.transform.SetParent(model, false); o.transform.localScale = new Vector3(q.x * k, k, q.z * k); w = new BucketWater(o.transform, 1, q.narrow, q.low, q.rim - .01f); } public void Gone() { w.Dispose(); Object.Destroy(o); } public void Tick(float dt, float full, Vector3 lean, Vector3 speed) { w.Fill01 = full; w.Tick(dt); }
+        readonly BucketWater w; readonly GameObject o; public Water(Transform model, (float rim, float low, float x, float z, float narrow) q, float k) { o = new GameObject("wet"); o.transform.SetParent(model, false); o.transform.localScale = new Vector3(q.x * k, k, q.z * k); w = new BucketWater(o.transform, 1, q.narrow, q.low, q.rim + .012f); } public void Gone() { w.Dispose(); Object.Destroy(o); } public void Tick(float dt, float full, Vector3 lean, Vector3 speed) { w.Fill01 = full; w.Tick(dt); }
     }
     /// <summary>Where thrown water is drawn: the sea's own WaterBlob.</summary>
     static class Wet { public static void Launch(Vector3 from, Vector3 v, float g, float size, bool ice, float seconds) => WaterBlob.Launch(from, v, g, size, ice, null, seconds); }

@@ -29,10 +29,11 @@ namespace Bail
             foreach (var p in T.Planes) Add(What.Leaf, "tree_leaf", p, Quaternion.Euler(0, p.x * 37 % 360, 0), .92f + .2f * T.R(), T.R(.12f, .4f));
             // windows and chimneys
             for (int i = 0; i < T.Things.Count; i++) { var t = T.Things[i]; if (t.House || t.M is "warehouse" or "cathedral" or "market_hall" or "lamp_post" or "boathouse" or "tram" or "lamp_wall" or "lighthouse" or "wall_house" or "arch_gate" or "statue") Add(What.Light, null, t.P + Vector3.up * 2, Quaternion.identity, 1, t.M == "lamp_post" ? T.R(.3f, .5f) : T.R(.18f, .85f), 0, false, i); if (t.M == "chimney_stack" && T.R() < .7f) Add(What.Smoke, null, t.P + Vector3.up * (t.Size.y + .1f), Quaternion.identity, 1, T.R(.35f, .9f)); }
+            foreach (var (f, h, w) in T.Mills) Add(What.Smoke, null, new Vector3(f.x, h + .3f, f.z), Quaternion.identity, 1, T.R(.2f, .5f));
             // round each station: grass in the cracks, pots by the doors, washing over the street
             for (int s = 0; s <= 4; s++)
             {
-                for (int k = 0; k < 150; k++)
+                for (int k = 0; k < 230; k++)
                 {
                     float a = T.R(-1.15f, 1.15f), r = 7 + 44 * Mathf.Sqrt(T.R()); var p = Town.At(s, Mathf.Sin(a) * r, Mathf.Cos(a) * r - 5); if (p.y < 4 || s == 4 && p.y > 200 || !T.Free(p, 0, .5f, .5f, .1f) && T.R() < .8f) continue; bool wallside = !T.Free(p, 0, 1.6f, 1.6f, .1f); if (!wallside && Paved(p) && T.R() < .75f) continue; var g = Town.G(p, -.02f); float u = T.R();
                     if (u < .55f) Add(What.Grow, "#grass", g, Lay(p, T.R(0, 360)), T.R(.7f, 1.25f), T.R(.02f, .3f)); else if (u < .8f) Add(What.Grow, "#flowers", g, Lay(p, T.R(0, 360)), T.R(.8f, 1.2f), T.R(.12f, .5f)); else Add(What.Grow, "bush", g, Lay(p, T.R(0, 360)), T.R(.7f, 1.3f), T.R(.15f, .5f));

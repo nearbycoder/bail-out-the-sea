@@ -118,6 +118,7 @@ namespace Bail
                 float smoke = Sm(815, 860, z) * (1 - Sm(905, 940, z)), glow = Sm(915, 950, z) * (1 - Sm(990, 1020, z)); mud = Color.Lerp(mud, ember, smoke * .8f); rock = Color.Lerp(rock, ember, smoke * Sm(.45f, .7f, big) * .8f); mud = Color.Lerp(mud, garden, glow); bed = Color.Lerp(bed, garden * 1.15f, glow * .7f); bed = Color.Lerp(bed, rockBlue, Sm(700, 800, z) * .5f);
                 if (steep > 0) { float band = N(0, y + N(x, z, .02f, 7) * 24, .13f, 3); rock *= .74f + .5f * band; }                 // beds of different stone
                 rock = Color.Lerp(rock, Hex(0x5f7550), Mathf.Clamp01(n.y - .3f) * (1 - wet) * .45f);                                      // weed on the tops
+                float mat = Sm(.50f, .64f, N(x, z, .041f, 60) * .75f + small * .25f) * (1 - Sm(330, 560, -y)); bed = Color.Lerp(bed, Hex(0x6b6f3e), mat * .62f); mud = Color.Lerp(mud, Hex(0x4f5a34), mat * .7f); float ripple = Sm(.35f, .65f, Mathf.PerlinNoise(x * .09f + z * .55f + mid * 3, z * .06f - x * .05f + 90)); bed *= .86f + .22f * ripple;
                 c = (rock * rk + bed * sd + mud * si + cob * cobble + Color.Lerp(dry, lush, green) * gr) * (.84f + .32f * mid);
             }
             foreach (var q in paved) { float dx = x - q.C.x, dz = z - q.C.y, u = Mathf.Abs(dx * q.Cos - dz * q.Sin), v = Mathf.Abs(dx * q.Sin + dz * q.Cos); float f = Sm(1.5f, -1.5f, Mathf.Max(u - q.H.x, v - q.H.y)); if (f <= 0) continue; rk *= 1 - f; sd *= 1 - f; si *= 1 - f; gr *= 1 - f; Color to = cob; if (q.Layer == 12) { sd += f; to = sand; } else if (q.Layer == 14) { si += f; to = earth; } else if (q.Layer == 15) { gr += f; to = Color.Lerp(dry, lush, green); } c = Color.Lerp(c, to * (.9f + .2f * mid), f); }
@@ -134,23 +135,42 @@ namespace Bail
         }
         static byte B(float v) => (byte)(Mathf.Clamp01(v) * 255 + .5f);
 
+        internal static Color32 Bytes(Color c, float ao) => new(B(c.r), B(c.g), B(c.b), B(ao));
+
         // ------------------------------------------------------------------ hills all round, so the world has an edge you can look at
-        /// <summary>Height of the far land by direction (degrees from +z) and distance from the middle of the bay. Open sea lies in a gap to the east.</summary>
+        static float Fold(float x, float z, float k, float o) { float r = 1 - Mathf.Abs(N(x, z, k, o) * 2 - 1); return r * r; }
+        /// <summary>Height of the far land by direction (degrees from +z) and distance from the middle of the bay. Open sea lies in a gap to the east. What is over 0 was never drowned.</summary>
         static float Hills(float a, float r)
         {
-            float land = Mathf.Max(Sm(48, 84, Mathf.Abs(Mathf.DeltaAngle(a, 14))), Sm(.62f, .76f, Mathf.PerlinNoise(a * .09f + 40, 3.3f)) * .5f * Sm(1500, 2000, r)); float x = Mathf.Sin(a * Mathf.Deg2Rad) * r, z = Mathf.Cos(a * Mathf.Deg2Rad) * r;
-            float m = (1 - Mathf.Abs(N(x, z, .0016f, 9) * 2 - 1)) * 150 + N(x, z, .005f, 3) * 60 + N(x, z, .016f, 3) * 16; return -330 + land * (270 + m * Sm(900, 2400, r) + Sm(1200, 3000, r) * 90);
+            float land = Mathf.Max(Sm(46, 74, Mathf.Abs(Mathf.DeltaAngle(a, 14)) + (Mathf.PerlinNoise(a * .11f + 90, r * .002f) - .5f) * 22), Sm(.62f, .76f, Mathf.PerlinNoise(a * .09f + 40, 3.3f)) * .62f * Sm(1500, 2000, r)); float x = Mathf.Sin(a * Mathf.Deg2Rad) * r, z = Mathf.Cos(a * Mathf.Deg2Rad) * r;
+            float wx = x + (N(x, z, .003f, 21) - .5f) * 160, wz = z + (N(x, z, .003f, 63) - .5f) * 160, far = Sm(950, 2300, r); float m = Fold(wx, wz, .0021f, 9) * (60 + 150 * far) + Fold(wx, wz, .0052f, 3) * (34 + 26 * far) + N(x, z, .013f, 3) * 22 + N(x, z, .034f, 5) * 7 + Sm(1300, 3200, r) * 110;
+            return -330 + land * (298 + m);
         }
+        static readonly Color[] field = { Hex(0x8c9a50), Hex(0xb8a763), Hex(0x74904a), Hex(0xa2935a), Hex(0xc6b67c), Hex(0x809a55) };
+        /// <summary>Above the old tide line there are fields, hedges, woods and hamlets; below it the mud and rock that the sea gives back.</summary>
         void Horizon()
         {
-            float[] rs = { 1000, 1130, 1280, 1450, 1650, 1900, 2200, 2600, 3100, 3800 }; const int A = 180; var v = new V[(A + 1) * rs.Length]; var t = new List<int>(); var mid = new Vector3(0, 0, 430);
-            for (int j = 0; j < rs.Length; j++) for (int i = 0; i <= A; i++)
+            const int A = 540, R = 30; var v = new V[(A + 1) * R]; var t = new List<int>(); var mid = new Vector3(0, 0, 430); var trees = new List<V>(); var tt = new List<int>(); var homes = new Stone(); int hut = 0;
+            for (int j = 0; j < R; j++) for (int i = 0; i <= A; i++)
             {
-                float a = i * 360f / A - 180, r = rs[j]; float ha = (Hills(a + 1, r) - Hills(a - 1, r)) / (r * .0349f), hr = (Hills(a, r + 20) - Hills(a, r - 20)) / 40; var o = Quaternion.Euler(0, a, 0); var p = mid + o * Vector3.forward * r; float y = Hills(a, r); if (Mathf.Abs(p.x) < 760 && p.z < 1530 && p.z > -630) y = Mathf.Min(y, -420);
-                float rk = Sm(.35f, .7f, Mathf.Sqrt(ha * ha + hr * hr)), g = (1 - rk) * Sm(-2, 14, y); var c = Color.Lerp(Color.Lerp(sand, Hex(0x76815a), g), rockWarm, rk); v[j * (A + 1) + i] = new V { P = new Vector3(p.x, y, p.z), N = (o * new Vector3(-ha, 1, -hr)).normalized, C = new Color32(B(c.r), B(c.g), B(c.b), 255), T = new Color32(B((1 - rk) * (1 - g)), B(rk), 0, B(g)) };
-                if (i < A && j < rs.Length - 1) { int k = j * (A + 1) + i; t.Add(k); t.Add(k + A + 1); t.Add(k + 1); t.Add(k + 1); t.Add(k + A + 1); t.Add(k + A + 2); }
+                float a = i * 360f / A - 180, r = 960 * Mathf.Pow(1.0487f, j); float ha = (Hills(a + .5f, r) - Hills(a - .5f, r)) / (r * .01745f), hr = (Hills(a, r + 12) - Hills(a, r - 12)) / 24; var o = Quaternion.Euler(0, a, 0); var p = mid + o * Vector3.forward * r; float y = Hills(a, r); if (Mathf.Abs(p.x) < 760 && p.z < 1530 && p.z > -630) y = Mathf.Min(y, -420);
+                float slope = Mathf.Sqrt(ha * ha + hr * hr), big = N(p.x, p.z, .006f, 7), fine = N(p.x, p.z, .03f, 8), rk = Sm(.55f, .95f, slope + (fine - .5f) * .4f), dry = Sm(-1.5f, 3, y); float wood = Sm(.50f, .58f, big + (fine - .5f) * .25f) * (1 - rk) * Sm(240, 150, y);
+                float fx = (p.x * .82f + p.z * .57f) / 74, fz = (p.z * .82f - p.x * .57f) / 52; var f = field[(int)(Lay.Hash(Mathf.FloorToInt(fx), Mathf.FloorToInt(fz)) % 6)]; float hedge = Mathf.Max(Sm(.42f, .5f, Mathf.Abs(fx - Mathf.Floor(fx) - .5f)), Sm(.40f, .5f, Mathf.Abs(fz - Mathf.Floor(fz) - .5f))); f = Color.Lerp(f, Hex(0x4f6a36), hedge * .7f); f = Color.Lerp(f, Hex(0x8d7a78), Sm(120, 230, y) * .8f); f = Color.Lerp(f, Hex(0x476233), wood);
+                var bed = Color.Lerp(Color.Lerp(sand, earth, fine), Hex(0x66704a), Sm(.45f, .65f, big) * .7f); var c = Color.Lerp(Color.Lerp(bed, f, dry), Color.Lerp(rockWarm, Hex(0x6f6a60), fine), rk) * (.82f + .36f * fine); v[j * (A + 1) + i] = new V { P = new Vector3(p.x, y, p.z), N = (o * new Vector3(-ha, 1, -hr)).normalized, C = Bytes(c, .8f + .2f * Mathf.Clamp01(fine * 1.4f)), T = new Color32(B((1 - rk) * (1 - dry) * .6f), B(rk), B((1 - rk) * (1 - dry) * .4f), B((1 - rk) * dry)) };
+                if (i < A && j < R - 1) { int k = j * (A + 1) + i; t.Add(k); t.Add(k + A + 1); t.Add(k + 1); t.Add(k + 1); t.Add(k + A + 1); t.Add(k + A + 2); }
+                if (i == A || r > 2100 || y < 3) continue;
+                for (int q = 0; q < 2; q++) { float b = a + Lay.R(i, j, 91 + q) * .66f, s = r * (1 + Lay.R(i, j, 93 + q) * .048f), yy = Hills(b, s); if (trees.Count > 42000 || yy < 4 || Lay.R(i, j, 95 + q) > wood * .8f + hedge * .16f * (1 - rk)) continue; var at = mid + Quaternion.Euler(0, b, 0) * Vector3.forward * s; at.y = yy - 1; Flank.Tree(trees, tt, at, Lay.R(i, j, 97 + q, 9, 19), 5, 3, Color.Lerp(Hex(0x4c6a34), Hex(0x7d9442), Lay.R(i, j, 99 + q)), i * 7 + j * 13 + q); }
+                if (hut < 260 && slope < .42f && y < 95 && N(p.x, p.z, .0075f, 55) > .635f && Lay.R(i, j, 101) < .5f) { hut++; House(homes, new Vector3(p.x, y, p.z), Lay.R(i, j, 102, 0, 360), Lay.R(i, j, 103, .9f, 1.7f), hut); }
             }
             var m = new Mesh { name = "hills", indexFormat = IndexFormat.UInt32 }; m.SetVertexBufferParams(v.Length, Form); m.SetVertexBufferData(v, 0, 0, v.Length); m.SetTriangles(t, 0); m.RecalculateBounds(); var go = new GameObject("hills"); go.transform.SetParent(root, false); go.AddComponent<MeshFilter>().sharedMesh = m; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.Off;
+            if (trees.Count > 0) Flank.Made("woods", root, trees, tt, mat, false); homes.Make("hamlets", root, null, false);
+        }
+        /// <summary>A cottage a kilometre away: four walls and a roof. Every ninth is a church.</summary>
+        static void House(Stone s, Vector3 p, float yaw, float k, int n)
+        {
+            var q = Quaternion.Euler(0, yaw, 0); float w = 5.5f * k, d = 8 * k, h = 6 * k; Vector3 P(float x, float y, float z) => p + q * new Vector3(x, y, z); s.Use(n % 3 == 0 ? 0xE9DEC6 : n % 3 == 1 ? 0xD9C3A0 : 0xF0E9DA, 5); s.Quad(P(w, -3, d), P(-w, -3, d), P(-w, h, d), P(w, h, d)); s.Quad(P(-w, -3, -d), P(w, -3, -d), P(w, h, -d), P(-w, h, -d)); s.Quad(P(w, -3, -d), P(w, -3, d), P(w, h, d), P(w, h, -d)); s.Quad(P(-w, -3, d), P(-w, -3, -d), P(-w, h, -d), P(-w, h, d));
+            s.Use(n % 4 == 0 ? 0x5F6E7E : 0xB0603C, n % 4 == 0 ? 6 : 7); float e = h + 4.6f * k; s.Quad(P(w * 1.15f, h - .5f, -d), P(w * 1.15f, h - .5f, d), P(0, e, d), P(0, e, -d)); s.Quad(P(-w * 1.15f, h - .5f, d), P(-w * 1.15f, h - .5f, -d), P(0, e, -d), P(0, e, d)); s.Quad(P(w, h, d), P(-w, h, d), P(0, e, d), P(0, e, d)); s.Quad(P(-w, h, -d), P(w, h, -d), P(0, e, -d), P(0, e, -d));
+            if (n % 9 != 0) return; s.Use(0xCFC3A8, 4); float b = 3.4f * k, z = d + b, t = 20 * k; s.Quad(P(b, -3, z + b), P(-b, -3, z + b), P(-b, t, z + b), P(b, t, z + b)); s.Quad(P(-b, -3, z - b), P(b, -3, z - b), P(b, t, z - b), P(-b, t, z - b)); s.Quad(P(b, -3, z - b), P(b, -3, z + b), P(b, t, z + b), P(b, t, z - b)); s.Quad(P(-b, -3, z + b), P(-b, -3, z - b), P(-b, t, z - b), P(-b, t, z + b)); s.Use(0x5F6E7E, 6); var tip = P(0, t + 11 * k, z); foreach (int i in new[] { 0, 1, 2, 3 }) { Vector3 C(int c) => P((c & 3) is 0 or 3 ? b : -b, t, (c & 3) < 2 ? z + b : z - b); s.Quad(C(i), C(i + 1), tip, tip); }
         }
 
         // ------------------------------------------------------------------ finding a place on a cliff

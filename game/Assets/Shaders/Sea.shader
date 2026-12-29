@@ -43,7 +43,7 @@ Shader "Bail/Sea"
                 int n = (int)_HullN; float best = 9; [loop] for (int i = 0; i < 8; i++)
                 {
                     if (i >= n) break; float2 d = w.xz-_HullA[i].xy, a = _HullA[i].zw; float4 b = _HullB[i]; float x = dot(d, a), z = abs(d.x*-a.y+d.y*a.x), up = w.y-b.w, side; if (abs(x) > b.x+3 || z > b.y+3) continue;
-                    if (b.z < 4) { float cut = clamp(.44+1.3*up, .4, 1.04); b.y *= cut; b.x *= x < 0 ? clamp(.80+.45*up, .7, 1) : 1; float q = saturate(abs(x)/b.x); side = x < 0 ? pow(1-pow(q, 2.3), .75) : pow(1-pow(q, 9), .5)*(1-.14*q); } else side = pow(saturate(1-pow(saturate(abs(x)/b.x), b.z)), .7);
+                    if (b.z < 4) { float cut = clamp(.44+1.3*up, .4, 1.04); b.y *= cut; b.x *= x < 0 ? clamp(.80+.45*up, .7, 1) : 1; float q = saturate(abs(x)/b.x); side = x < 0 ? pow(saturate(1-pow(q, 2.3)), .75) : pow(saturate(1-pow(q, 9)), .5)*(1-.14*q); } else side = pow(saturate(1-pow(saturate(abs(x)/b.x), b.z)), .7);
                     best = min(best, max(z-b.y*side, abs(x)-b.x));
                 }
                 return best;

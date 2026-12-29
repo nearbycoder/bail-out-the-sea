@@ -10,7 +10,7 @@ namespace Bail
     public sealed class World : IPart
     {
         const int N = 14;
-        public Transform Root; public Material Mat; public Terrain Terrain; public Town Town; public Deep Deep; public Chain Chain; public int Now = -1; Game game;
+        public Transform Root; public Material Mat; public Terrain Terrain; public Town Town; public Deep Deep; public Chain Chain; public Flank Flank; public int Now = -1; Game game;
         readonly Transform[] near = new Transform[N]; readonly bool[] built = new bool[N]; readonly Queue<IEnumerator> jobs = new(); IEnumerator job; IEnumerator ground; readonly Stopwatch watch = new(); float age, green = -1, wantGreen; int people = -1, lastWork = -1; bool farDone;
         /// <summary>0..1: how much of the first picture is there. The title waits for 1.</summary>
         public float Ready { get; private set; } /// <summary>Still building: frames are longer than they will be.</summary>
@@ -19,10 +19,10 @@ namespace Bail
         public void Begin(Game g)
         {
             game = g; Root = new GameObject("World").transform; Mat = Kit.Mat; var land = new Material(Mat) { name = "ground" }; land.SetFloat("_Ground", 1); land.SetFloat("_Rim", .04f);
-            if (g.Env != null) Field.Reach = Mathf.Clamp(g.Env.Swarm, .35f, 1); Terrain = new Terrain(Root, land); Town = new Town(this); Deep = new Deep(this, g); Chain = new Chain(this);
+            if (g.Env != null) Field.Reach = Mathf.Clamp(g.Env.Swarm, .35f, 1); Terrain = new Terrain(Root, land); Town = new Town(this); Deep = new Deep(this, g); Chain = new Chain(this); Flank = new Flank(this);
             int s = Mathf.Clamp(g.Sim.S.Station, 0, N - 1); var at = Map.Stations[s].XZ;
             // first the station itself, then what is seen from it, then the rest
-            Visit(s); jobs.Enqueue(Terrain.Far(at)); jobs.Enqueue(Town.Far(Root)); jobs.Enqueue(Deep.Far(Root)); jobs.Enqueue(End()); Run(60);
+            Visit(s); jobs.Enqueue(Terrain.Far(at)); jobs.Enqueue(Town.Far(Root)); jobs.Enqueue(Deep.Far(Root)); jobs.Enqueue(End()); jobs.Enqueue(Flank.Build(Root)); Run(60);
         }
         IEnumerator End() { farDone = true; yield break; }
 
@@ -60,8 +60,16 @@ namespace Bail
             age += dt; bool busy = ground != null || job != null || jobs.Count > 0; if (busy) Run(age < 3 && !farDone ? 24 : 6); Ready = Mathf.Max(Ready, ground == null && (farDone || age > 2.5f) ? 1 : Mathf.Min(.95f, age * .4f));
             var eye = game.Cam != null && game.Cam.Cam ? game.Cam.Cam.transform.position : new Vector3(0, 5, 0); float water = game.Env != null ? game.Env.WaterY : 0;
             if (game.Work != null && game.Work.Station != lastWork) { lastWork = game.Work.Station; Visit(lastWork); }
-            var s = game.Sim.S; if (greenHold > 0) greenHold--; else wantGreen = Growth.Amount(s.Green); People(s.People); if (game.Ending != null && game.Ending.Running) Follow(eye); if (Mathf.Abs(wantGreen - green) > .002f) { green = green < 0 ? wantGreen : Mathf.MoveTowards(green, wantGreen, dt * .2f); game.Env?.Green(green); Town.Green(green); }
-            Town.Tick(dt); Deep.Tick(dt, game.Cam?.Cam, eye, water); Chain.Tick(dt, water, eye); Chain.Draw(eye);
+            var s = game.Sim.S; if (greenHold > 0) greenHold--; else wantGreen = Growth.Amount(s.Green); People(s.People); if (game.Ending != null && game.Ending.Running) Follow(eye); if (Mathf.Abs(wantGreen - green) > .002f) { green = green < 0 ? wantGreen : Mathf.MoveTowards(green, wantGreen, dt * .2f); game.Env?.Green(green); Town.Green(green); Flank.Green(green); }
+            Town.Tick(dt); Flank.Tick(game.Cam?.Cam, Now); Deep.Tick(dt, game.Cam?.Cam, eye, water); Chain.Tick(dt, water, eye); Chain.Draw(eye); Cost(dt);
+        }
+        // ---- for test runs only: what the picture of this place costs, written once a few seconds after arriving
+        Unity.Profiling.ProfilerRecorder tris, calls, passes; float costAt = -1; int costOf = -1;
+        void Cost(float dt)
+        {
+            if (!Driver.On) return; if (!tris.Valid) { tris = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count"); calls = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count"); passes = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count"); }
+            int key = Now * 1000 + Mathf.RoundToInt((float)game.Sim.S.Level); if (key != costOf) { costOf = key; costAt = 1.2f; } if (costAt < 0 || (costAt -= dt) >= 0) return; long seen = 0; int n = 0; foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.isVisible && r.TryGetComponent<MeshFilter>(out var f) && f.sharedMesh) { n++; seen += f.sharedMesh.GetIndexCount(0) / 3; }
+            UnityEngine.Debug.Log($"TEST cost station {Now} level {game.Sim.S.Level:0}: {tris.LastValue / 1000}k triangles, {calls.LastValue} draw calls, {passes.LastValue} set-pass over all passes; {n} objects of {seen / 1000}k triangles in sight, busy {(job != null || jobs.Count > 0 || ground != null ? 1 : 0)}");
         }
         public void On(in Rules.Event e) { if (e.Type == Ev.Station) Visit(game.Sim.S.Station); else if (e.Type == Ev.TideReady) Moon(.45f); else if (e.Type == Ev.TideDone) Moon(0); }
 

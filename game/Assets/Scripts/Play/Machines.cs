@@ -22,6 +22,9 @@ namespace Bail
             ringMat = Bits.Glow(new Color(1, .82f, .4f, .8f), 0, true); ring = Bits.Show("Place ring", Bits.Halo, ringMat, root); ring.gameObject.SetActive(false); spot = Bits.Show("Hose spot", Bits.Halo, ringMat, null); spot.gameObject.SetActive(false);
         }
         public Transform At(int slot) => slot >= 0 && slot < units.Count ? units[slot].T ? units[slot].T : units[slot].Root : null;
+        public bool Filled(int slot) => slot >= 0 && slot < units.Count && units[slot].T;
+        /// <summary>A place to stand on the nth pontoon that has a machine; false when there is none.</summary>
+        public bool Stand(int n, out Vector3 p) { int have = 0; foreach (var u in units) if (u.T) have++; p = default; if (have == 0) return false; int k = n % have, c = n / have % 4; foreach (var u in units) if (u.T && k-- == 0) { float w = 1.7f * Wide(u.Model) - .3f; p = u.Root.TransformPoint(c is 0 or 3 ? w : -w, deck, c < 2 ? w : -w); return true; } return false; }
         public Vector3 Mouth(int slot) { var u = units[slot]; return u.Root.TransformPoint(0, deck + u.H * .8f, 1.1f); }
         string ModelOf(string id) { foreach (var d in g.Sim.MachineDefs) if (d.Id == id) return string.IsNullOrEmpty(d.Model) ? id : d.Model; return id; }
         string MachineAt(int i) { var s = g.Sim.S.Slots; return i < s.Count && s[i] != null && !string.IsNullOrEmpty(s[i].Machine) ? s[i].Machine : null; }
@@ -128,9 +131,9 @@ namespace Bail
         public void Tick(float dt)
         {
             if (!g.Work.Root) return; if (root.parent != g.Work.Root) root.SetParent(g.Work.Root, false); Sync(); float time = Time.time;
-            foreach (var u in units)
+            bool any = (Placing || g.Sim.S.Machines.Count > 0) && !g.Tide.Riding; foreach (var u in units)
             {
-                u.Pop = Mathf.Min(1, u.Pop + dt * 1.8f); float a = time * .9f + u.Seed * 2; var sp = SlotAt(u.Slot); var wp = root.TransformPoint(sp); sp.y = Bits.Bob(g, wp) * .6f + Mathf.Sin(a) * .03f; float yaw = Front(sp), still = 1; if (g.Ending.Running) { sp = root.InverseTransformPoint(g.Ending.Berth(u.Slot, out yaw)); yaw -= root.eulerAngles.y; still = 0; } u.Root.localPosition = sp; u.Root.localRotation = Quaternion.Euler(Mathf.Sin(a * .8f) * 1.3f * still, yaw, Mathf.Cos(a * .7f) * 1.3f * still); if (u.T) Run(u, dt, time);
+                if (u.Pont.gameObject.activeSelf != any) u.Pont.gameObject.SetActive(any); u.Pop = Mathf.Min(1, u.Pop + dt * 1.8f); float a = time * .9f + u.Seed * 2; var sp = SlotAt(u.Slot); var wp = root.TransformPoint(sp); sp.y = Bits.Bob(g, wp) * .6f + Mathf.Sin(a) * .03f; float yaw = Front(sp), still = 1; if (g.Ending.Running) { sp = root.InverseTransformPoint(g.Ending.Berth(u.Slot, out yaw)); yaw -= root.eulerAngles.y; still = 0; } u.Root.localPosition = sp; u.Root.localRotation = Quaternion.Euler(Mathf.Sin(a * .8f) * 1.3f * still, yaw, Mathf.Cos(a * .7f) * 1.3f * still); if (u.T) Run(u, dt, time);
             }
             if (Placing) Place(dt); else Touch(); Arcs.Tick(dt);
         }

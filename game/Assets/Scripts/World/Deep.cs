@@ -34,51 +34,53 @@ namespace Bail
         {
             var p = Lay.At(s, lx, lz); var q = Lay.Face(s, yaw, roll, pitch); if (lean > 0) q = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, Map.Normal(p.x, p.z, 2)), lean) * q; p.y += up; if (solid > 0) posts[s].Add(new Post { P = p, R = solid, H = 6 * scale }); return Put(name, root, p, q, scale, m);
         }
-        /// <summary>A heap of rock that carries something at this height: the bay falls away outwards, and what stands ahead of you must still come out of the water.</summary>
-        void Heap(Field f, int s, float lx, float lz, float top, float r, int seed)
+        /// <summary>A mound of rock that carries something at this height: the bay falls away outwards, and what stands ahead of you must still come out of the water.</summary>
+        Crag Heap(int s, float lx, float lz, float top, float r, int seed, int a = -1, int b = -1, float up = .96f) => Rock_(Crag.Kind.Mound, s, lx, lz, top, r * 2, seed, a < 0 ? s - 1 : a, b < 0 ? s + 1 : b, 0, 0, false);
+        readonly List<Crag> crags = new(); readonly Queue<Crag> wantRock = new();
+        /// <summary>A rock in the station's frame whose top is at this height, whatever the bottom does there. free: moved out of anybody's workspace.</summary>
+        Crag Rock_(Crag.Kind k, int s, float lx, float lz, float top, float wide, int seed, int a, int b, float yaw = 0, float span = 0, bool free = true)
         {
-            var c = Lay.At(s, lx, lz); float h = top - c.y; if (h < 2) return; string[] names = { "boulder", "rock_b", "boulder", "rock_a" };
-            void One(int i, float a, float d, float hh, float w) { var p = c + new Vector3(Mathf.Sin(a) * d, 0, Mathf.Cos(a) * d); string n = names[i & 3]; if (!Kit.Has(n)) n = "boulder"; if (!Kit.Has(n)) return; var b = Kit.Bounds(n); p.y = Mathf.Min(c.y, Map.Ground(p.x, p.z)) - 3; float want = c.y + hh - p.y; f.Put(n, p, Quaternion.Euler(0, Lay.R(i, seed, 5, 0, 360), 0), new Vector3(w / b.size.x, want / b.max.y, w / b.size.z)); }
-            One(0, 0, 0, h + 1, r * 2.3f); int k = 1; for (int i = 0; i < 6; i++, k++) One(k, i * 1.047f + Lay.R(i, seed, 1), r * .75f, h * Lay.R(i, seed, 2, .72f, .98f), r * Lay.R(i, seed, 3, 1, 1.35f)); for (int i = 0; i < 8; i++, k++) One(k, i * .785f + Lay.R(i, seed, 6), r * 1.35f, h * Lay.R(i, seed, 7, .3f, .62f), r * Lay.R(i, seed, 8, .8f, 1.25f));
+            var p = Lay.At(s, lx, lz); if (free) foreach (var st in Map.Stations) { var d = new Vector2(p.x, p.z) - st.XZ; float need = 40 + wide * .62f; if (k != Crag.Kind.Arch && d.magnitude < need) { d = d.normalized * need; p = new Vector3(st.XZ.x + d.x, 0, st.XZ.y + d.y); } }
+            float g = 1e9f, q = wide * .45f; if (k == Crag.Kind.Arch) g = Map.Ground(p.x, p.z); else for (int i = 0; i < 5; i++) g = Mathf.Min(g, Map.Ground(p.x + (i == 1 ? q : i == 2 ? -q : 0), p.z + (i == 3 ? q : i == 4 ? -q : 0))); p.y = g - 2; var c = new Crag(k, p, top, wide, seed, Map.Stations[s].Yaw + yaw, span) { A = a, B = b }; crags.Add(c); if (k != Crag.Kind.Arch) for (int i = s - 1; i <= s + 1; i++) if (i >= 5 && i < 14) posts[i].Add(new Post { P = p, R = wide * .62f, H = top - p.y }); return c;
         }
         void Giant_(string name, Vector3 p, Quaternion q, float s, int a, int b, Material m = null) => giants.Add(new Giant { Name = name, P = p, Q = q, S = Vector3.one * s, A = a, B = b, Mat = m });
         void Giant_(int s, string name, float lx, float lz, float y, float yaw, float scale, float roll, float pitch, int a, int b) { var p = Lay.At(s, lx, lz); p.y = y; Giant_(name, p, Lay.Face(s, yaw, roll, pitch), scale, a, b); }
 
-        /// <summary>A sea stack whose top is at this height, whatever the bottom does there.</summary>
-        void Stack(int s, float lx, float lz, float top, float wide, float yaw, int a, int b)
-        {
-            var p = Lay.At(s, lx, lz); if (!Kit.Has("stack")) return;
-            foreach (var st in Map.Stations) { var d = new Vector2(p.x, p.z) - st.XZ; float need = 46 + wide * .7f; if (d.magnitude < need) { d = d.normalized * need; p = new Vector3(st.XZ.x + d.x, 0, st.XZ.y + d.y); p.y = Map.Ground(p.x, p.z); } }        // never in anybody's workspace
-            var m = Kit.Bounds("stack"); float foot = Mathf.Min(p.y, Map.Ground(p.x + wide * .4f, p.z), Map.Ground(p.x - wide * .4f, p.z), Map.Ground(p.x, p.z + wide * .4f), Map.Ground(p.x, p.z - wide * .4f)) - 4; float h = Mathf.Max(10, top - foot); p.y = foot;
-            float w = Mathf.Clamp(h * .3f, wide, wide * 1.5f); giants.Add(new Giant { Name = "stack", P = p, Q = Lay.Face(s, yaw), S = new Vector3(w / m.size.x, h / m.max.y, w / m.size.z), A = a, B = b });
-        }
-
-        /// <summary>The heroes of each place, and the sea stacks and hulks that make its skyline. Something of every place already stands out of the water when you arrive.</summary>
+        // the rocks that are dressed by hand when their place is built
+        Crag cottage, gate, tooth5, arch6, left6, right6, table7, left7, right7, bone7, perch8, perch9, horn9, bridge10, tooth10; readonly Crag[] isle12 = new Crag[6];
+        /// <summary>The heroes of each place, and the rocks and hulks that make its skyline. For every place something great stands out of the water when you arrive, something else comes up half way, and the last of it when you touch the ground.</summary>
         void Giants()
         {
-            float f5 = Floor(5), f8 = Floor(8);
-            // 5 harbour floor: a trawler lying over, two stacks beyond it like a gate
-            Giant_(5, "trawler", 17, 44, f5 - .6f, 215, 1.25f, -19, 2, 4, 6); Stack(5, -34, 84, -50, 19, 20, 4, 7); Stack(5, 46, 108, -44, 24, 140, 4, 7); Stack(5, -84, 150, -34, 34, 75, 4, 7);
+            const Crag.Kind stack = Crag.Kind.Stack, horn = Crag.Kind.Horn, table = Crag.Kind.Table, arch = Crag.Kind.Arch; float f8 = Floor(8);
+            // 4 the quay: a steamer that settled upright where she was moored, funnel first out of the water
+            Heap(4, -25, 60, -62.5f, 13, 401, 3, 5); Giant_(4, "steamer", -25, 60, -63.4f, 118, 1.05f, -6, 1, 3, 5);
+            // 5 harbour floor: a cottage on a stack, a sea arch beside the chain, a trawler lying over in front of it
+            cottage = Rock_(stack, 5, -44, 82, -51, 23, 501, 4, 7); gate = Rock_(arch, 5, -13, 122, -43, 15, 502, 4, 7, 12, 44); tooth5 = Rock_(horn, 5, 62, 104, -45, 26, 503, 4, 7, 40); Rock_(table, 5, -92, 128, -57, 40, 504, 4, 7); Giant_(5, "trawler", -13, 50, Floor(5) - .2f, 205, 1.5f, -21, 3, 4, 6);
             // 6 kelp: the great arch at the end of the lane
-            Stack(6, 25, 60, -80, 26, 60, 5, 8); Stack(6, -46, 66, -86, 20, -30, 5, 8); Stack(6, -24, 128, -66, 34, 170, 5, 8); Stack(6, 78, 92, -74, 26, 100, 5, 8);
-            // 7 shelf: far reefs
-            Stack(7, -62, 88, -127, 30, 10, 6, 9); Stack(7, 70, 74, -133, 27, 200, 6, 9); Stack(7, 20, 130, -118, 36, 80, 6, 9);
-            // 8 the fleet: galleon ahead, steamer behind her, a hulk speared on a pinnacle, more on the slopes
-            Giant_(8, "galleon", -19, 50, f8 + 3, 118, 1.35f, 0, 3, 7, 9); Giant_(8, "steamer", 45, 58, f8 + 14, 74, 1.5f, 12, -5, 7, 9); Giant_(8, "submarine", -46, 16, f8 + 6, 160, 1.1f, 24, 8, 7, 9); Giant_(8, "galleon", 80, 6, f8 + 26, 160, 1.2f, -8, 0, 7, 9); Giant_(8, "steamer", -74, 78, f8 + 62, 104, 1.45f, -14, 9, 7, 9); Giant_(8, "trawler", 30, 38, f8 + 2, 250, 1.3f, 38, 0, 7, 9); Stack(8, -70, 110, -186, 28, 40, 7, 9);
-            // 9 the Admiral: she lies across the edge of the trench like a dam, both ends in the rock, nothing under her
-            Giant_("admiral", new Vector3(-8, -385, 757), Quaternion.Euler(0, -83, 0) * Quaternion.Euler(-3, 0, 8), 1.9f, 8, 11); Stack(9, -70, 26, -262, 30, 30, 8, 10); Stack(9, 66, 20, -268, 27, 120, 8, 10); Giant_(9, "steamer", 84, -10, -330, 20, 1.3f, 20, 0, 8, 10);
-            // 10 the Lip: one great tooth in the middle of the gap
-            Stack(10, -10, 118, -372, 34, 30, 9, 11);
+            arch6 = Rock_(arch, 6, -6, 104, -85, 21, 601, 5, 8, 6, 64); left6 = Rock_(stack, 6, -58, 74, -94, 22, 602, 5, 8); right6 = Rock_(horn, 6, 47, 76, -83, 28, 603, 5, 8, 160); Rock_(stack, 6, 88, 118, -72, 34, 604, 5, 8);
+            // 7 the shelf: the bones of a whale on a table of rock, reef towers either side
+            bone7 = Rock_(table, 7, -7, 76, -186, 52, 701, 6, 9, 0, 0, false); left7 = Rock_(stack, 7, -58, 82, -126, 25, 702, 6, 9); right7 = Rock_(table, 7, 60, 92, -133, 34, 703, 6, 9); table7 = Rock_(table, 7, 24, 142, -120, 42, 704, 6, 9); Giant_(7, "ribs", -7, 74, -187.4f, 74, 2.7f, 4, 3, 6, 8);
+            // 8 the fleet: a steamer speared high on a pinnacle, a galleon on her mound ahead, more in heaps
+            perch8 = Rock_(stack, 8, -56, 92, -214, 24, 801, 7, 9); Giant_(8, "steamer", -56, 92, -216.5f, 66, 1.15f, -9, 12, 7, 9); Heap(8, -14, 62, -262, 17, 802, 7, 9); Giant_(8, "galleon", -14, 62, -263.5f, 112, 1.5f, 5, 4, 7, 9); Heap(8, 40, 74, -252, 19, 803, 7, 9); Giant_(8, "steamer", 40, 74, -254, 66, 1.4f, 14, -6, 7, 9);
+            Heap(8, -46, 18, f8 + 7, 11, 804, 7, 9); Giant_(8, "submarine", -46, 16, f8 + 6, 160, 1.1f, 24, 8, 7, 9); Giant_(8, "trawler", 25, 40, f8 + 1.2f, 250, 1.3f, 32, 0, 7, 9); Heap(8, 84, 8, f8 + 28, 16, 805, 7, 9); Giant_(8, "galleon", 84, 6, f8 + 27, 160, 1.2f, -8, 0, 7, 9); Rock_(horn, 8, 76, 132, -184, 34, 806, 7, 9, 90);
+            // 9 the Admiral: she lies across the edge of the trench like a dam, her keel in the water when you touch ground. Before that her funnels; before those a steamer that fell on a rock on the way down
+            Giant_("admiral", new Vector3(-6, -396.5f, 764), Quaternion.Euler(0, -83, 0) * Quaternion.Euler(-2, 0, 6), 1.75f, 8, 11); perch9 = Rock_(stack, 9, -58, 40, -274, 24, 901, 8, 10); Giant_(9, "trawler", -58, 40, -275.5f, 60, 1.6f, -17, 9, 8, 10); horn9 = Rock_(horn, 9, 62, 46, -258, 30, 902, 8, 10, 170);
+            // 10 the Lip: pillars that stand on the floor of the trench, each lower than the one before, and behind them a gate that you will sail under later
+            bridge10 = Rock_(arch, 10, 7, 150, -438, 17, 1001, 9, 12, -4, 50); Rock_(stack, 10, -31, 88, -391, 20, 1004, 9, 11); tooth10 = Rock_(horn, 10, -6, 62, -481, 15, 1002, 9, 11, 20); Rock_(horn, 10, 27, 58, -515, 13, 1003, 9, 11, 200);
+            // 12 the lamp garden: islands of light, one for every thirty metres of the way down
+            (float x, float z, float top, float w)[] isle = { (-25, 58, -716, 13), (17, 66, -742, 14), (-8, 92, -728, 17), (27, 44, -778, 11), (-19, 40, -806, 11), (6, 52, -832, 13) }; for (int i = 0; i < isle.Length; i++) isle12[i] = Rock_(i % 2 == 0 ? stack : table, 12, isle[i].x, isle[i].z, isle[i].top, isle[i].w, 1201 + i, 11, 13, 0, 0, false);
+            // rocks that lie under what stands near you
+            Heap(10, 21, 28, Floor(10) + 16, 6, 103); foreach (var q in smokers) if (q.up > 6) Heap(11, q.x, q.z, Floor(11) + q.up + 1, 3.2f + q.h * .75f, 1100 + (int)q.up, 10, 12);
         }
+        /// <summary>The chimneys: where, how big, how high above the floor their feet are. The tall ones stand on pillars, so that something burns ahead of you from the first metre of this place to the last.</summary>
+        static readonly (float x, float z, float h, float up)[] smokers = { (12, 40, 3.1f, 0), (17, 43, 4.2f, 0), (8.5f, 45, 2.5f, 0), (21, 35, 2.4f, 0), (-15, 36, 2.2f, 0), (-19.5f, 40, 3.4f, 0), (-12, 45, 3.8f, 0), (-20, 20, 1.5f, 0), (20.5f, 17, 1.6f, 0), (3, 58, 4.4f, 18), (-9, 62, 4.2f, 46), (-22, 56, 3.8f, 82), (22, 58, 4.0f, 68), (9, 74, 4.6f, 100), (-13, 82, 4.8f, 128) };
 
         // ------------------------------------------------------------------ far: seen from anywhere
         public IEnumerator Far(Transform root)
         {
             far = new GameObject("deep far").transform; far.SetParent(root, false); farField = new Field(Old, false);
             foreach (var g in giants) { string n = Kit.Has(g.Name + "_far") ? g.Name + "_far" : g.Name; var t = Put(n, far, g.P, g.Q, g.S, g.Mat); if (t) { g.Far = t.gameObject; if (g.Fine) g.Far.SetActive(!g.Fine.activeSelf); if (n == g.Name) { g.Fine = g.Far; } } yield return null; }
-            // hulks the giants rest on
-            Heap(farField, 8, -19, 50, Floor(8) + 5, 20, 1); Heap(farField, 8, 45, 58, Floor(8) + 16, 18, 2); Heap(farField, 8, 30, 38, Floor(8) + 3.5f, 9, 3); Heap(farField, 8, -46, 16, Floor(8) + 7, 14, 4); Heap(farField, 5, 17, 44, Floor(5) + .6f, 9, 5); yield return null;
-            Heap(farField, 8, 80, 6, Floor(8) + 28, 15, 6); Heap(farField, 8, -74, 78, Floor(8) + 66, 20, 7); Heap(farField, 9, 84, -10, -327, 20, 8); yield return null;
+            foreach (var c in crags) { c.Far = c.Show(false, far, world.Terrain.Material); c.Far.SetActive(!(c.Fine && c.Fine.activeSelf)); yield return null; }
             // the trench walls: ledges and boulders that break the line of the cliffs, seen from every station down there
             yield return Scatter.Cliffs(farField, new[] { "cliff_ledge", "cliff_ledge", "boulder", "rock_a" }, 31, 770, 1190, -985, -310, 15, 17, 1.3f, 3.4f, .55f, .9f, true);
             farField.Done();
@@ -100,10 +102,12 @@ namespace Bail
         {
             const int s = 5; var f = New(s, Old); var p = New(s, Plant, false); var at = Map.Stations[s].XZ; float fl = Floor(s);
             // foreground and middle: boats that settled where they swung, their chains still out
-            Set(s, r, "boat", -17, 9, 40, 1.5f, 24, 0, .1f, .5f, null, 2.4f); Set(s, r, "boat", 21, 14, 118, 1.6f, -31, 4, .1f, .5f, null, 2.4f); Set(s, r, "lifeboat", -22, 31, 70, 1.15f, 27, 0, .1f, .5f, null, 3.4f); Set(s, r, "boat", 33, 24, 200, 1.4f, 160, 0, .9f, .5f, null, 2.4f); Set(s, r, "lifeboat", 40, 60, 310, 1.2f, -22, 0, 1, .5f, null, 3.4f); yield return null;
+            Set(s, r, "boat", -17, 9, 40, 1.5f, 24, 0, .1f, .5f, null, 2.4f); Set(s, r, "boat", 21, 14, 118, 1.6f, -31, 4, .1f, .5f, null, 2.4f); Set(s, r, "lifeboat", -24, 27, 70, 1.15f, 27, 0, .1f, .5f, null, 3.4f); Set(s, r, "boat", 33, 24, 200, 1.4f, 160, 0, .9f, .5f, null, 2.4f); Set(s, r, "lifeboat", 40, 60, 310, 1.2f, -22, 0, 1, .5f, null, 3.4f); yield return null;
             Set(s, r, "anchor_big", -13.5f, 40, 205, 1, 0, -16, -.4f, 0, null, 2.6f); Set(s, r, "diving_bell", 24, 33, 200, 1.5f, 11, 0, -.2f, .4f, null, 2); Set(s, r, "buoy", -29, 18, 20, 1.6f, 64, 0, .5f); Set(s, r, "buoy", 9, 37, 80, 1.5f, -58, 0, .5f); Set(s, r, "propeller", 29, 46, 170, 1, 12, 0, -.7f, 0, null, 2); Set(s, r, "hull_ribs", -40, 52, 60, 1.5f, 0, 0, -.5f, .5f, null, 5); yield return null;
-            Set(s, r, "mast", 4, 58, 20, 1.3f, 26, 0, -.6f); Set(s, r, "mast", -34, 64, 90, 1.4f, -18, 0, -.6f); Set(s, r, "quay_crane", -64, 24, 120, 1.1f, 9, 4, -1); Set(s, r, "chest", 19.5f, 27.5f, 220, 1.1f, 8, 0, -.05f, .4f); yield return null;
-            Line(f, s, new Vector2(-13.5f, 40), new Vector2(17, 44), .42f, 1); Line(f, s, new Vector2(-17, 9), new Vector2(-29, 18), .16f, 2); Line(f, s, new Vector2(21, 14), new Vector2(29, 46), .2f, 3); Line(f, s, new Vector2(-22, 31), new Vector2(-40, 52), .2f, 4); yield return null;
+            Set(s, r, "mast", 7, 58, 20, 1.5f, 26, 0, -.6f); Set(s, r, "mast", -34, 60, 90, 1.4f, -18, 0, -.6f); Set(s, r, "quay_crane", -62, 26, 120, 1.1f, 9, 4, -1);
+            Home(s, r, cottage, "house_d", .92f, 150, 1); { var c = cottage.Top; Put("flagpole", r, c + Lay.Face(s, 0) * new Vector3(6, .2f, -3), Lay.Face(s, 0), 1); Put("dovecote", r, c + Lay.Face(s, 0) * new Vector3(-6.5f, 0, -2), Lay.Face(s, 20), 1); } string[] weedy = { "kelp_b", "kelp_a", "kelp_b" }, low = { "coral_b", "sponge", "anemone", "starfish", "coral_c" };
+            foreach (var c in new[] { cottage, gate, tooth5 }) { c.Grow(p, weedy, 26, .15f, .75f, -88, .35f, .95f, 2); c.Grow(p, new[] { "bush", "grass_tuft", "bush" }, 26, .8f, 1, -70, .8f, 1.7f, 0, 1); c.Grow(f, low, 40, .1f, .8f, -93, .9f, 2.6f, 1, 2); yield return null; } Set(s, r, "chest", 19.5f, 27.5f, 220, 1.1f, 8, 0, -.05f, .4f); yield return null;
+            Line(f, s, new Vector2(-13.5f, 40), new Vector2(9, 47), .42f, 1); Line(f, s, new Vector2(-17, 9), new Vector2(-29, 18), .16f, 2); Line(f, s, new Vector2(21, 14), new Vector2(29, 46), .2f, 3); Line(f, s, new Vector2(-22, 31), new Vector2(-40, 52), .2f, 4); yield return null;
             yield return Stones(f, s, .5f, 2.2f, "rock_c", "rock_c", "rock_b");
             yield return Scatter.Fill(f, new Rule(s, 510, 4.2f, .9f, 1.5f, "lobster_pot", "crate", "anchor", "net_pile", "lobster_pot") { Keep = 1.2f, Lean = 1, Mask = (x, z) => .16f }, at, 75);
             yield return Scatter.Fill(f, new Rule(s, 520, 2.4f, .8f, 1.8f, "starfish", "crab", "starfish", "shell_giant") { Keep = 0, Lean = 1, Sink = .02f, Mask = (x, z) => .06f }, at, 46);
@@ -125,6 +129,9 @@ namespace Bail
             float Grove(float x, float z) { var q = Lay.Local(s, x, z); float lane = Mathf.Clamp01((Mathf.Abs(q.x - q.y * .34f + 2) - 9) / 7); if (q.y < -10) lane = 1; return Mathf.Clamp01(Lay.Noise(x, z, .045f, 3) * 3.2f - .95f) * lane; }
             yield return Scatter.Fill(p, new Rule(s, 610, 3.9f, 1.5f, 3.1f, "kelp_a", "kelp_a", "kelp_b") { Keep = 1.1f, Lean = .15f, MaxSlope = 3, Mask = (x, z) => Grove(x, z) * .9f }, at, 100);
             yield return Scatter.Fill(p, new Rule(s, 620, 3.3f, .5f, 1.4f, "kelp_b", "kelp_b", "kelp_a") { Keep = 1.4f, Lean = .3f, MaxSlope = 3, Mask = (x, z) => Mathf.Clamp01(Grove(x, z) * .5f + .06f) }, at, 80);
+            // towers: single plants as tall as the water was deep, the first thing you see here
+            for (int i = 0; i < 34; i++) { bool l = i % 2 == 0; float z = 26 + Lay.R(i, 11, 6) * 66, x = (l ? -1 : 1) * (15 + Lay.R(i, 12, 6) * 30) + z * .12f; var q = Lay.At(s, x, z, -.6f); float top = -Lay.R(i, 13, 6, 82, 112), k = Mathf.Clamp((top - q.y) / 13.6f, 1.6f, 4.6f); p.Put("kelp_a", q, Quaternion.Euler(Lay.R(i, 15, 6, -5, 5), i * 83, Lay.R(i, 16, 6, -5, 5)), new Vector3(k * .72f, k, k * .72f)); if (i % 3 == 0) p.Put("kelp_b", q + Vector3.up * k * 3, Quaternion.Euler(0, i * 41, 0), k * .8f); } yield return null;
+            foreach (var c in new[] { arch6, left6, right6 }) { c.Grow(p, new[] { "kelp_b", "kelp_a" }, 38, .0f, .7f, -132, .6f, 1.5f, 2); c.Grow(p, new[] { "kelp_b" }, 14, .8f, 1, -120, .5f, 1.1f, 0, 1); c.Grow(f, new[] { "coral_b", "sponge", "anemone", "coral_c", "starfish" }, 46, .1f, .9f, -142, 1.1f, 3.2f, 1, 2); yield return null; }
             // by hand: two tall stands frame the view, seals on the flat rocks
             for (int i = 0; i < 9; i++) { var q = Lay.At(s, -21 - Lay.R(i, 1, 6) * 9, 6 + i * 3.4f, -.3f); p.Put(i % 3 == 2 ? "kelp_b" : "kelp_a", q, Quaternion.Euler(0, i * 77, 0), 2.2f + Lay.R(i, 2, 6) * 1.2f); q = Lay.At(s, 22 + Lay.R(i, 3, 6) * 9, 3 + i * 3.6f, -.3f); p.Put(i % 3 == 1 ? "kelp_b" : "kelp_a", q, Quaternion.Euler(0, i * 131, 0), 2 + Lay.R(i, 4, 6) * 1.2f); } yield return null;
             Rock(f, s, -9, 34, 5, 3.2f); Rock(f, s, 11, 36, 6.5f, 3.9f); Rock(f, s, 20, 29, 4, 2.4f); Rock(f, s, -19, 26, 4.5f, 2.6f); yield return null;
@@ -140,12 +147,11 @@ namespace Bail
         IEnumerator Shelf(Transform r)
         {
             const int s = 7; var f = New(s, Old); var p = New(s, Plant, false); var at = Map.Stations[s].XZ; float fl = Floor(s);
-            // a reef in terraces: a high shoulder right, a low table left, a spire beyond
-            Heap(f, s, 30, 46, fl + 17, 13, 71); Heap(f, s, -34, 44, fl + 9, 15, 72); Heap(f, s, 3, 64, fl + 26, 10, 73); Heap(f, s, 66, 30, fl + 34, 16, 74); Heap(f, s, -72, 60, fl + 30, 20, 75); yield return null;
-            Set(s, r, "ribs", -13, 41, 105, 1.3f, 5, 0, -.8f, .3f, null, 6); Set(s, r, "shell_giant", 14, 31, 200, 1.7f, 0, -8, -.2f, .4f, Alive, 1.6f); Set(s, r, "shell_giant", -21, 22, 130, 1.2f, 6, 0, -.1f, .4f, Alive, 1.2f); yield return null;
+            var low = Rock_(Crag.Kind.Table, s, 33, 44, fl + 15, 17, 711, 6, 8, 0, 0, false); var step = Rock_(Crag.Kind.Table, s, -37, 42, fl + 9, 20, 712, 6, 8, 0, 0, false); wantRock.Enqueue(low); wantRock.Enqueue(step); yield return null;
+            Set(s, r, "shell_giant", 14, 31, 200, 1.7f, 0, -8, -.2f, .4f, Alive, 1.6f); Set(s, r, "shell_giant", -21, 22, 130, 1.2f, 6, 0, -.1f, .4f, Alive, 1.2f); yield return null;
             string[] reef = { "coral_a", "coral_b", "coral_c", "sponge", "coral_a", "coral_c", "anemone" };
-            // coral on every heap, thick on top
-            foreach (var (hx, hz, top, rad) in new[] { (30f, 46f, 17f, 15f), (-34f, 44f, 9f, 17f), (3f, 64f, 26f, 11f), (66f, 30f, 34f, 18f) }) for (int i = 0; i < 46; i++) { float a = Lay.R(i, (int)hx, 7) * Mathf.PI * 2, d = Mathf.Sqrt(Lay.R(i, (int)hx, 8)) * rad; var q = Lay.At(s, hx + Mathf.Sin(a) * d, hz + Mathf.Cos(a) * d); q.y = fl + Mathf.Lerp(top + .4f, top * .72f, d / rad * d / rad) - 1; f.Put(reef[i % reef.Length], q, Quaternion.Euler(0, i * 67, 0), Lay.R(i, (int)hz, 9, 1.6f, 4.6f)); if (i % 12 == 11) yield return null; }
+            // coral on every rock, thick on top, in shelves down the sides
+            foreach (var c in new[] { low, step, bone7, left7, right7, table7 }) { bool big = c.Wide > 30; c.Grow(f, reef, big ? 120 : 70, .72f, 1, -199, 1.6f, 5.2f, 0); c.Grow(f, reef, 60, -.1f, .7f, -199, 1.4f, 4.2f, 1, 1); c.Grow(p, new[] { "kelp_b" }, 10, 0, .6f, -190, .4f, .9f, 2, 2); yield return null; }
             yield return Scatter.Fill(f, new Rule(s, 710, 2.7f, .9f, 2.9f, reef) { Keep = .7f, Lean = .7f, MaxSlope = 2, Mask = (x, z) => Mathf.Clamp01(Lay.Noise(x, z, .06f, 5) * 3.4f - 1.35f) * .75f }, at, 95);
             yield return Scatter.Fill(p, new Rule(s, 720, 4, .25f, .7f, "kelp_b", "kelp_a") { Keep = 1.5f, Lean = .3f, Mask = (x, z) => Mathf.Clamp01(Lay.Noise(x, z, .05f, 19) * 4 - 2.4f) * .7f }, at, 90);
             yield return Stones(f, s, .7f, 3.4f, "rock_b", "rock_c", "rock_a"); End(s);
@@ -158,6 +164,7 @@ namespace Bail
             Set(s, r, "mast", 12, 40, 30, 1.6f, 21, 0, 0); Set(s, r, "mast", -6, 32, 200, 1.3f, -34, 0, -.5f); Set(s, r, "mast", 46, 48, 70, 1.9f, 12, 0, 0); Set(s, r, "mast", -40, 44, 70, 1.9f, -16, 0, 0); Set(s, r, "mast", -64, 60, 10, 2.2f, 9, 0, 6); Set(s, r, "mast", 70, 66, 10, 2.3f, -9, 0, 8); yield return null;
             Set(s, r, "lifeboat", -19, 34, 60, 1.2f, 140, 0, 1.4f, .3f, null, 3); Set(s, r, "chest", 18.5f, 18, 230, 1.2f, 14, 0, -.1f, .4f); Set(s, r, "chest", 20, 20, 160, 1, 80, 0, .3f); yield return null;
             Line(f, s, new Vector2(-21, 16), new Vector2(-19, 50), .5f, 5); Line(f, s, new Vector2(24, 26), new Vector2(44, 70), .55f, 6); yield return null;
+            perch8.Grow(f, new[] { "cannon", "anchor", "crate", "sponge", "coral_c" }, 26, .7f, 1, -270, 1, 2.2f); perch8.Grow(f, new[] { "sponge", "coral_b", "anemone" }, 40, 0, .7f, -275, 1.2f, 3, 1, 1); yield return null;
             yield return Scatter.Fill(f, new Rule(s, 810, 4.4f, .9f, 1.6f, "cannon", "crate", "cannon", "anchor", "crate") { Keep = 1.4f, Lean = 1, MaxSlope = 1.6f, Mask = (x, z) => Mathf.Clamp01(Lay.Noise(x, z, .05f, 2) * 2 - .5f) * .4f }, at, 80);
             yield return Scatter.Fill(f, new Rule(s, 820, 17, .8f, 1.7f, "mast", "hull_ribs", "lifeboat", "hull_ribs", "anchor_big") { Keep = 5, Lean = .8f, MaxSlope = 2, Sink = .5f, Mask = (x, z) => .5f }, at, 130, 40);
             yield return Stones(f, s, .6f, 3, "rock_a", "rock_c", "rock_b"); End(s);
@@ -168,6 +175,7 @@ namespace Bail
             const int s = 9; var f = New(s, Old); var at = Map.Stations[s].XZ;
             Set(s, r, "propeller", 23, 20, 200, 1.7f, 9, 0, -1.2f, 0, null, 3.6f); Set(s, r, "anchor_big", -21, 24, 160, 1.5f, 14, -10, -.8f, 0, null, 3.4f); Set(s, r, "lifeboat", 21, 31, 40, 1.3f, 150, 0, 1.6f, .3f, null, 3.4f); Set(s, r, "lifeboat", -28, 10, 100, 1.3f, 31, 0, .2f, .4f, null, 3.4f); yield return null;
             Set(s, r, "hull_ribs", 34, 34, 70, 1.8f, 8, 0, -.5f, .4f, null, 7); Set(s, r, "mast", -30, 36, 10, 1.9f, 24, 0, 0); Set(s, r, "mast", 40, 18, 10, 2, -14, 0, 0); Line(f, s, new Vector2(-21, 24), new Vector2(-34, 52), .8f, 7); yield return null;
+            foreach (var c in new[] { perch9, horn9 }) { c.Grow(f, new[] { "sponge", "coral_c", "anemone", "crate", "coral_b" }, 60, .05f, 1, -395, 1.2f, 3.6f, 1); yield return null; }
             // plates, guns and boats that fell out of her
             yield return Scatter.Fill(f, new Rule(s, 910, 6, 1, 2.2f, "cannon", "crate", "anchor", "cannon", "lifeboat") { Keep = 2, Lean = 1, MaxSlope = 2, Mask = (x, z) => .3f }, at, 70);
             yield return Stones(f, s, .8f, 4, "rock_a", "rock_b", "rock_c"); End(s);
@@ -182,8 +190,8 @@ namespace Bail
         {
             const int s = 10; var f = New(s, Old); var p = New(s, Plant, false); var g = New(s, Lamp, false); float fl = Floor(s);
             yield return Walls(f, s, 170, .6f);
-            // a gate of two horns ahead, the last of the kelp hanging from the ledges, a boat that nearly made it
-            Heap(f, s, -23, 48, fl + 58, 11, 101); Heap(f, s, 25, 60, fl + 84, 12, 102); Heap(f, s, 21, 28, fl + 16, 6, 103); Heap(f, s, -23, 24, fl + 10, 5, 104); yield return null;
+            // the last of the kelp hangs from the bridge, the first lights sit on the rock under it, a boat that nearly made it
+            bridge10.Grow(p, new[] { "kelp_b", "kelp_a" }, 60, -.6f, .4f, -470, .8f, 1.9f, 2); bridge10.Grow(g, new[] { "lamp_flower" }, 46, -1, .3f, -500, 1.6f, 4.5f, 1, 1); tooth10.Grow(g, new[] { "lamp_flower", "anemone", "crystals" }, 60, .0f, 1, -546, 1.4f, 4.2f, 1, 2); yield return null;
             var at = Lay.At(s, 21, 28); Put("trawler", r, new Vector3(at.x, fl + 15, at.z), Lay.Face(s, 140, 17, -13), 1); Set(s, r, "ribs", -20, 34, 80, 1.1f, 0, 0, -.6f, .3f); yield return null;
             yield return Scatter.Cliffs(p, new[] { "kelp_b", "kelp_a" }, 1010, 745, 860, fl + 90, -300, 8, 13, .5f, 1.1f, .4f, .1f, true);
             yield return Scatter.Cliffs(g, new[] { "lamp_flower", "anemone" }, 1020, 750, 860, fl, fl + 70, 6, 7, .8f, 1.9f, .3f, .1f, false, (z, y) => Mathf.PerlinNoise(z * .06f, y * .05f) * 2 - .6f);
@@ -195,12 +203,13 @@ namespace Bail
             const int s = 11; var f = New(s, Old); var g = New(s, Alive, false); float fl = Floor(s); var at = Map.Stations[s].XZ;
             yield return Walls(f, s, 130, .55f);
             // by hand: a cathedral of chimneys ahead right, a lower choir left, one close enough to feel
-            (float x, float z, float h, float up)[] q = { (12, 40, 3.1f, 0), (17, 43, 4.2f, 0), (8.5f, 45, 2.5f, 0), (21, 35, 2.4f, 0), (-15, 36, 2.2f, 0), (-19.5f, 40, 3.4f, 0), (-12, 45, 3.8f, 0), (-20, 20, 1.5f, 0), (20.5f, 17, 1.6f, 0), (1, 58, 4.6f, 14), (-9, 66, 4.4f, 34), (-17, 57, 4.8f, 52), (25, 50, 3.6f, 26) };
+            var q = smokers;
             for (int i = 0; i < q.Length; i++)
             {
-                var p = Lay.At(s, q[i].x, q[i].z, -.5f); float want = fl + q[i].up; if (want > p.y + 3) { Heap(f, s, q[i].x, q[i].z, want + 1, 5 + q[i].h, 110 + i); p.y = want; }
+                var p = Lay.At(s, q[i].x, q[i].z, -.5f); float want = fl + q[i].up; if (q[i].up > 6) p.y = want - .5f;
                 Put("smoker", r, p, Lay.Face(s, i * 71, Lay.R(i, 1, 11, -4, 4)), new Vector3(1, 1.15f, 1) * q[i].h, Alive); posts[s].Add(new Post { P = p, R = 1.4f * q[i].h, H = 9 * q[i].h }); life.Plume(p + Vector3.up * 9.2f * 1.15f * q[i].h, q[i].h, s); if ((i & 1) == 1) yield return null;
             }
+            foreach (var c in crags) if (c.A == 10 && c.B == 12) { c.Grow(g, new[] { "worms", "worms", "crystals", "vent" }, 30, .0f, 1, -702, .9f, 2.4f, 1); yield return null; }
             yield return Scatter.Fill(g, new Rule(s, 1110, 3.1f, .8f, 2, "worms", "worms", "vent", "anemone") { Keep = 1, Lean = .6f, MaxSlope = 2, Mask = (x, z) => Mathf.Clamp01(Lay.Noise(x, z, .07f, 8) * 3.6f - 1.4f) }, at, 62);
             yield return Scatter.Cliffs(g, new[] { "worms", "crystals", "worms" }, 1120, 835, 950, fl + 2, fl + 46, 6, 7, .9f, 2.2f, .34f, .15f, false);
             yield return Stones(f, s, .8f, 2.4f, "rock_c", "rock_a", "rock_b"); End(s);
@@ -210,11 +219,10 @@ namespace Bail
         {
             const int s = 12; var f = New(s, Old); var g = New(s, Lamp, false); float fl = Floor(s); var at = Map.Stations[s].XZ;
             yield return Walls(f, s, 120, .5f);
-            // beds of lights in drifts, a mound ahead crowned with the tallest, lights climbing the walls until they are stars
-            Heap(f, s, 13, 46, fl + 9, 8, 121); Heap(f, s, -17, 40, fl + 5, 7, 122); Heap(f, s, -2, 70, fl + 20, 11, 123); yield return null;
-            foreach (var (hx, hz, top, rad, n) in new[] { (13f, 46f, 9f, 8f, 34), (-17f, 40f, 5f, 7f, 26), (-2f, 70f, 20f, 11f, 44) }) for (int i = 0; i < n; i++) { float a = i * 2.4f, d = Mathf.Sqrt((i + .5f) / n) * rad; var q = Lay.At(s, hx + Mathf.Sin(a) * d, hz + Mathf.Cos(a) * d); q.y = fl + top * Mathf.Lerp(1.02f, .72f, d / rad * d / rad) - .3f; g.Put(i % 9 == 4 ? "anemone" : "lamp_flower", q, Quaternion.Euler(Mathf.Sin(a) * 14, i * 67, Mathf.Cos(a) * 14), Lay.R(i, n, 12, 1.6f, 3.8f)); if (i % 12 == 11) yield return null; }
+            // islands of light: each a rock with one giant lamp on top, a crowd of small ones round it and strings of them down its sides
+            for (int i = 0; i < isle12.Length; i++) { var c = isle12[i]; float k = Lay.R(i, 7, 12, 7.5f, 12.5f); var q = c.Top; g.Put("lamp_flower", q - Vector3.up * .8f, Quaternion.Euler(Lay.R(i, 8, 12, -7, 7), i * 67, Lay.R(i, 9, 12, -7, 7)), k); g.Put("lamp_flower", q + new Vector3(c.Wide * .28f, -1.4f, -2), Quaternion.Euler(9, i * 31, -12), k * .55f); g.Put("lamp_flower", q + new Vector3(-c.Wide * .3f, -1.4f, -1), Quaternion.Euler(4, i * 91, 13), k * .42f); c.Grow(g, new[] { "lamp_flower", "lamp_flower", "anemone" }, 54, .6f, 1, -849, 1.2f, 4.2f, 0); c.Grow(g, new[] { "lamp_flower", "crystals", "lamp_flower" }, 60, -.2f, .6f, -849, 1, 3.4f, 1, 1); yield return null; }
             yield return Scatter.Fill(g, new Rule(s, 1210, 1.7f, .55f, 2.1f, "lamp_flower", "lamp_flower", "lamp_flower", "anemone") { Keep = .5f, Lean = .5f, MaxSlope = 1.6f, Mask = (x, z) => Mathf.Clamp01(Lay.Noise(x, z, .055f, 21) * 4 - 1.55f) * .85f }, at, 64);
-            yield return Scatter.Cliffs(g, new[] { "lamp_flower" }, 1220, 905, 1035, fl + 2, fl + 120, 5, 6, .7f, 2.4f, .3f, .1f, false, (z, y) => Mathf.PerlinNoise(z * .05f + 3, y * .04f) * 2.4f - .8f);
+            yield return Scatter.Cliffs(g, new[] { "lamp_flower" }, 1220, 905, 1035, fl + 2, fl + 164, 5, 6, .7f, 3.4f, .3f, .1f, false, (z, y) => Mathf.PerlinNoise(z * .05f + 3, y * .04f) * 2.4f - .8f);
             yield return Scatter.Fill(f, new Rule(s, 1230, 7, .8f, 2.6f, "crystals", "sponge", "crystals", "coral_c") { Keep = 1.6f, Lean = .8f, MaxSlope = 2, Mask = (x, z) => .3f }, at, 60);
             yield return Stones(f, s, .5f, 2.2f, "rock_b", "rock_c"); End(s);
         }
@@ -224,22 +232,29 @@ namespace Bail
             const int s = 13; var f = New(s, Old); var g = New(s, Lamp, false); float fl = Map.Plug.y; var at = Map.Stations[s].XZ;
             yield return Walls(f, s, 150, .5f);
             // the bones of something that tried before her; crystals round the rim; flagstones of rock set by nobody
-            Set(s, r, "ribs", -26, 34, 60, 1.6f, 6, 0, -1, 0, null, 6); Set(s, r, "ribs", 27, 40, 115, 1.8f, -8, 0, -1, 0, null, 6); Set(s, r, "anchor_big", 24, 14, 210, 1.5f, 10, -14, -.8f, 0, null, 3); Set(s, r, "lifeboat", -23, 12, 60, 1.2f, 24, 0, .1f, .4f, null, 3); yield return null;
+            Set(s, r, "ribs", -17, 30, 24, 1.25f, 6, 0, -.8f, 0, null, 5); Set(s, r, "hull_ribs", 19, 34, 100, 1.5f, -8, 0, -.6f, 0, null, 5); Set(s, r, "anchor_big", 24, 14, 210, 1.5f, 10, -14, -.8f, 0, null, 3); Set(s, r, "lifeboat", -23, 12, 60, 1.2f, 24, 0, .1f, .4f, null, 3); yield return null;
             for (int i = 0; i < 26; i++) { float a = i / 26f * Mathf.PI * 2, d = 27 + Lay.R(i, 1, 13) * 9; float x = Map.Plug.x + Mathf.Sin(a) * d, z = Map.Plug.z + Mathf.Cos(a) * d; if (!Lay.Clear(s, x, z, 3)) continue; var p = new Vector3(x, Map.Ground(x, z) - .4f, z); (i % 3 == 0 ? f : g).Put(i % 3 == 0 ? "boulder" : "crystals", p, Quaternion.Euler(Lay.R(i, 3, 13, -14, 14), i * 47, Lay.R(i, 4, 13, -14, 14)), Lay.R(i, 2, 13, 1.1f, i % 3 == 0 ? 1.5f : 4.2f)); } yield return null;
+            // great crystals out of both walls, in tiers, so there is light beside the chain all the way down
+            for (int i = 0; i < 30; i++) { float z = 1058 + Lay.R(i, 21, 13) * 62, y = -Mathf.Lerp(846, 992, (i * .618f) % 1); int side = i % 2 * 2 - 1; if (!Terrain.Cliff(z, side, y, out var q, out var n)) continue; var o = new Vector3(n.x, .25f, n.z).normalized; for (int k = 0; k < 3; k++) g.Put("crystals", q - o * 1.5f + new Vector3(0, k * 1.6f - 1.6f, (k - 1) * 3.4f), Quaternion.FromToRotation(Vector3.up, (o + Vector3.up * (.35f * k)).normalized) * Quaternion.Euler(0, i * 47 + k * 90, 0), Lay.R(i, 22 + k, 13, 3.2f, k == 1 ? 9.5f : 6)); if (i % 6 == 5) yield return null; }
             yield return Scatter.Cliffs(g, new[] { "crystals", "lamp_flower", "crystals" }, 1310, 1000, 1150, fl + 4, fl + 130, 7, 9, 1.2f, 4, .3f, .2f, false);
             yield return Scatter.Fill(f, new Rule(s, 1320, 6, .5f, 1.6f, "rock_b", "rock_c", "crystals", "rock_a") { Keep = 1, Lean = .7f, MaxSlope = 3, Mask = (x, z) => Mathf.Clamp01((new Vector2(x - Map.Plug.x, z - Map.Plug.z).magnitude - 22) / 8) * .6f }, at, 80); End(s);
         }
         void End(int s) { foreach (var f in fields[s]) f.Done(); life.Falls(s); }
 
+        readonly List<(GameObject g, int people)> homes = new(); int folk = -1;
+        /// <summary>A house on top of a rock. Its windows come on when this many people have moved back.</summary>
+        void Home(int s, Transform r, Crag c, string house, float size, float yaw, int people) { var t = Put(house, r, c.Top + Vector3.down * .5f, Lay.Face(s, yaw), size, Town.Mat(people & 7)); if (t) homes.Add((t.gameObject, people)); folk = -1; }
         // ------------------------------------------------------------------ every frame
         public void Station(int s)
         {
-            now = s; foreach (var g in giants) { bool near = s >= g.A && s <= g.B; if (near && !g.Fine) want.Enqueue(g); else if (g.Fine && g.Far && g.Fine != g.Far) { g.Fine.SetActive(near); g.Far.SetActive(!near); } } life.Station(s);
+            now = s; foreach (var g in giants) { bool near = s >= g.A && s <= g.B; if (near && !g.Fine) want.Enqueue(g); else if (g.Fine && g.Far && g.Fine != g.Far) { g.Fine.SetActive(near); g.Far.SetActive(!near); } } foreach (var c in crags) { bool near = s >= c.A && s <= c.B; if (near && !c.Fine) wantRock.Enqueue(c); else if (c.Fine) { c.Fine.SetActive(near); c.Far?.SetActive(!near); } } life.Station(s);
         }
         readonly Queue<Giant> want = new();
         public void Tick(float dt, Camera cam, Vector3 eye, float water)
         {
+            int n = game.Sim.S.People; if (n != folk) { folk = n; foreach (var h in homes) if (h.g) Kit.Paint(h.g, Town.Mat(h.people & 7, n >= h.people)); }
             if (want.Count > 0) { var g = want.Dequeue(); if (!g.Fine && now >= g.A && now <= g.B) { var t = Put(g.Name, world.Root, g.P, g.Q, g.S, g.Mat); if (t) { g.Fine = t.gameObject; if (g.Far && g.Far != g.Fine) g.Far.SetActive(false); } } }
+            for (int k = 0; k < 2 && wantRock.Count > 0; k++) { var c = wantRock.Dequeue(); if (c.Fine || now < c.A || now > c.B) continue; c.Fine = c.Show(true, world.Root, world.Terrain.Material); c.Far?.SetActive(false); }
             for (int s = Mathf.Max(5, now - 1); s <= Mathf.Min(13, now + 1); s++) foreach (var f in fields[s]) f.Draw(cam); if (now >= 8) farField?.Draw(cam); life.Tick(dt, cam, eye, water);
         }
         public bool Blocked(Vector3 p, float r)
@@ -334,7 +349,7 @@ namespace Bail
             var e = game.Env; if (e == null) return;
             if (now == 11) { for (int k = 0; k < 4; k++) { var p = k == 0 ? Lay.At(11, 14, 42, 3) : k == 1 ? Lay.At(11, -17, 38, 3) : k == 2 ? Lay.At(11, 2, 60, 5) : Lay.At(11, 19, 17, 2); e.Glim(2 + k, p, 20 + 3 * Mathf.Sin(t * (3 + k) + k * 2), new Color(1, .30f, .09f) * (1.1f + .25f * Mathf.Sin(t * 7.3f + k * 1.7f))); } }
             else if (now == 12) { for (int k = 0; k < 4; k++) { var p = k == 0 ? Lay.At(12, 13, 44, 12) : k == 1 ? Lay.At(12, -17, 38, 8) : k == 2 ? Lay.At(12, -2, 66, 22) : jellies.Count > 0 ? jellies[0].T.position : Lay.At(12, 0, 26, 5); e.Glim(2 + k, p, 24, (k == 0 ? new Color(.25f, .95f, 1) : k == 1 ? new Color(1, .3f, .85f) : k == 2 ? new Color(.65f, 1, .35f) : new Color(.45f, .7f, 1)) * (.9f + .15f * Mathf.Sin(t * .8f + k))); } }
-            else if (now == 13) { e.Glim(2, Lay.At(13, -24, 22, 5), 22, new Color(.35f, .8f, 1) * .8f); e.Glim(3, Lay.At(13, 25, 26, 5), 22, new Color(.8f, .45f, 1) * .7f); }
+            else if (now == 13) { e.Glim(2, Lay.At(13, -24, 22, 5), 22, new Color(.35f, .8f, 1) * .8f); e.Glim(3, Lay.At(13, 25, 26, 5), 22, new Color(.8f, .45f, 1) * .7f); e.Glim(4, world.MoonPos + new Vector3(-6, -14, -16), 95, new Color(.75f, .85f, 1) * 9); e.Glim(5, new Vector3(Map.Plug.x, Mathf.Max(game.Env.WaterY, Map.Plug.y) + 5, Map.Plug.z - 9), 34, new Color(.55f, .75f, 1) * 1.6f); }
             else if (now == 9) e.Glim(2, new Vector3(6, -368, 728), 34, new Color(1, .45f, .15f) * (1 + .2f * Mathf.Sin(t * 2.1f) + .1f * Mathf.Sin(t * 5.7f)));           // her engine is still warm
         }
 

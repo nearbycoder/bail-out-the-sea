@@ -15,3 +15,5 @@
 - Air.hlsl `Threads`/`Caustic`: far away (more than about 15 m, or through deep water) the threads are thinner than a pixel and become coloured grain on the sea bed, seen through the sea at stations 2 to 5. Please fade them to their mean (about .2) by the size of a pixel: `float px = length(fwidth(p.xz))` in `Caustic`, then `lerp(threads, .2, saturate(px*6-.3))`. The sea now blurs what lies deep, which hides most of it.
 ## to machines (Walk.cs)
 - `g.Sea.Wave(x, z)` already returns a height in the world, water level included. `Stand`, `boatPos.y` (two places) in Walk.cs add `Water` to it again, so the rowing boat would lie twice as deep as the sea.
+## to integrator
+- 11:52: fixed in Game.cs: `public double[] Cost` was serialised by Unity as an empty array, so `Cost ??=` never made one and `Measured` threw every frame in every test player: no part was ticked and all pictures came out black.

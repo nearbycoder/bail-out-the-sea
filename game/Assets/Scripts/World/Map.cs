@@ -29,8 +29,8 @@ namespace Bail
             float y = Along(z), dx = Mathf.Abs(x - Mid(z));
             if (z < 0) return y + N(x, z, .008f, 3) * 14 * Mathf.Clamp01(-z / 60) + N(x, z, .031f, 9) * 3 * Mathf.Clamp01(-z / 30) + Mathf.Clamp01((Mathf.Abs(x) - 260) / 300) * 70;
             float town = 1 - Mathf.SmoothStep(0, 1, (z - 190) / 40), deep = Mathf.SmoothStep(0, 1, (z - 690) / 110), shelf = (1 - town) * (1 - deep);
-            y += town * (N(x, z, .012f, 1) * 1.6f + Mathf.Pow(Mathf.Clamp01((dx - 150) / 220), 1.5f) * 60);
-            y += shelf * (N(x, z, .009f, 2) * 5 * Mathf.Clamp01((dx - 14) / 40) + N(x, z, .05f, 5) * 1.1f * Mathf.Clamp01((dx - 9) / 20) + Mathf.Pow(Mathf.Clamp01((dx - 60) / 260), 1.3f) * 120);
+            float ridge = Ridge(x, z, .019f, 11), rough = Ridge(x, z, .052f, 17); y += town * (N(x, z, .012f, 1) * 1.6f + Mathf.Pow(Mathf.Clamp01((dx - 150) / 220), 1.5f) * 60 + Mathf.Clamp01((dx - 138) / 60) * Mathf.Clamp01((178 - z) / 22) * ((ridge * ridge - .35f) * 15 + (rough * rough - .3f) * 4));
+            y += shelf * (N(x, z, .009f, 2) * 5 * Mathf.Clamp01((dx - 14) / 40) + N(x, z, .05f, 5) * 1.1f * Mathf.Clamp01((dx - 9) / 20) + Mathf.Pow(Mathf.Clamp01((dx - 60) / 260), 1.3f) * 120 + Mathf.Clamp01((dx - 58) / 70) * Mathf.Clamp01((z - 226) / 30) * ((ridge * ridge - .3f) * 26 + (rough * rough - .3f) * 6));
             if (deep > 0) { float w = Mathf.Lerp(34, 24, Mathf.Clamp01((z - 790) / 230)), wall = Mathf.Max(0, dx - w); float c = Ridge(x, z, .017f, 7) * .6f + Ridge(x, z, .05f, 4) * .3f; float rise = Mathf.Min(wall * (2.6f + c * 2.2f), Mathf.Max(0, -300 + 40 * c - y)); y += deep * (rise + N(x, z, .06f, 6) * 1.4f * Mathf.Clamp01((dx - 8) / 14)); }
             return y;
         }

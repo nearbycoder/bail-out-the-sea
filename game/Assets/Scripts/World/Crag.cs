@@ -62,12 +62,12 @@ namespace Bail
         /// <summary>Its mesh as an object: rough for the distance, or fine.</summary>
         public GameObject Show(bool near, Transform root, Material mat)
         {
-            int cols = near ? Mathf.Clamp(Mathf.RoundToInt(Wide * 2.6f), 34, 78) : 22, rows = near ? Mathf.Clamp(Mathf.RoundToInt((kind == Kind.Arch ? high * 1.6f + Wide * 2 : high) * .95f), 26, 84) : 22; Terrain.V[] v; int all; if (near) { Detail(); v = fine; cols = fineCols; all = fineRows; } else v = Make(rows, cols, out all);
+            int cols = near ? Mathf.Clamp(Mathf.RoundToInt(Wide * 2.6f), 34, 78) : 22, rows = near ? Mathf.Clamp(Mathf.RoundToInt((kind == Kind.Arch ? high * 1.6f + Wide * 2 : high) * .95f), 26, 150) : high > 120 ? 44 : 24; Terrain.V[] v; int all; if (near) { Detail(); v = fine; cols = fineCols; all = fineRows; } else v = Make(rows, cols, out all);
             var t = new ushort[(all - 1) * cols * 6]; int q = 0, w = cols + 1; bool flip = Vector3.Dot(Vector3.Cross(v[w * 2].P - v[w].P, v[w + 1].P - v[w].P), v[w].N) < 0; for (int j = 0; j < all - 1; j++) for (int i = 0; i < cols; i++) { int a = j * w + i, b = a + 1, c = a + w, d = c + 1; t[q++] = (ushort)a; t[q++] = (ushort)(flip ? b : c); t[q++] = (ushort)(flip ? c : b); t[q++] = (ushort)b; t[q++] = (ushort)(flip ? d : c); t[q++] = (ushort)(flip ? c : d); }
             var m = new Mesh { name = "crag" }; m.SetVertexBufferParams(v.Length, Terrain.Form); m.SetVertexBufferData(v, 0, 0, v.Length); m.SetIndexBufferParams(t.Length, IndexFormat.UInt16); m.SetIndexBufferData(t, 0, 0, t.Length); m.SetSubMesh(0, new SubMeshDescriptor(0, t.Length)); m.RecalculateBounds(); m.UploadMeshData(true);
             var g = new GameObject(near ? "crag" : "crag far"); g.transform.SetParent(root, false); g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = near ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return g;
         }
-        void Detail() { if (fine != null) return; fineCols = Mathf.Clamp(Mathf.RoundToInt(Wide * 2.6f), 34, 78); int rows = Mathf.Clamp(Mathf.RoundToInt((kind == Kind.Arch ? high * 1.6f + Wide * 2 : high) * .95f), 26, 84); fine = Make(rows, fineCols, out fineRows); }
+        void Detail() { if (fine != null) return; fineCols = Mathf.Clamp(Mathf.RoundToInt(Wide * 2.6f), 34, 78); int rows = Mathf.Clamp(Mathf.RoundToInt((kind == Kind.Arch ? high * 1.6f + Wide * 2 : high) * .95f), 26, 150); fine = Make(rows, fineCols, out fineRows); }
         /// <summary>The i-th place on it where something could grow: how level (normal y between lo and hi), and not lower than this.</summary>
         public bool Spot(int i, float lo, float hi, float above, out Vector3 p, out Vector3 n)
         {

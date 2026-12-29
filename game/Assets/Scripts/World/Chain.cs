@@ -10,7 +10,7 @@ namespace Bail
         public const float Pitch = 9.4f; const int Max = 260, Fine = 40;
         readonly World world; readonly Transform root; readonly Matrix4x4[] near = new Matrix4x4[Fine], far = new Matrix4x4[Max]; readonly Material iron, moonMat; readonly Mesh link, linkFar; Transform moon, plug, hole;
         float time, tension, wantTension, close, wantClose, lift; Vector3 at;
-        public Vector3 Moon => at; public float MoonRadius => Mathf.Lerp(56, 74, close) * Mathf.Lerp(.62f, 1, Mathf.InverseLerp(9.5f, 6, world.Now)); public Transform Plug => plug;
+        public Vector3 Moon => at; public float MoonRadius => Mathf.Lerp(56, 74, close) * Mathf.Lerp(.62f, 1, Mathf.InverseLerp(9.5f, 6, world.Now)) * low; float low = 1; public Transform Plug => plug;
 
         public Chain(World w)
         {
@@ -40,30 +40,30 @@ namespace Bail
         public void Lift(float up) { lift = Mathf.Max(0, up); hole.gameObject.SetActive(lift > .02f); }
 
         /// <summary>Where she hangs, seen from each station: bearing, distance, height as a part of the distance. She has just risen in the east when you begin, and stands right over the plug at the end; so she is in every picture and the chain leans towards her. (Station 2 looks at the town: she stays where she was.)</summary>
-        static readonly Vector3[] Hang = { new(74, 940, .2f), new(44, 900, .2f), new(50, 880, .2f), new(62, 860, .2f), new(58, 800, .21f), new(29, 700, .22f), new(18, 600, .23f), new(-2, 540, .24f), new(-13, 460, .26f), new(2, 400, .4f) };
+        static readonly Vector3[] Hang = { new(57, 940, .2f), new(41, 900, .2f), new(50, 880, .2f), new(62, 860, .2f), new(58, 800, .21f), new(29, 700, .22f), new(18, 600, .23f), new(-2, 540, .24f), new(-13, 460, .26f), new(2, 400, .4f) };
         Vector3 Home(int s, float water)
         {
-            if (s < 0) s = 0; if (s >= Hang.Length) { float up = Mathf.Lerp(Mathf.Max(water + 330, -160), Mathf.Max(water + 135, Map.Plug.y + 160), close); return new Vector3(Map.Plug.x, up, Map.Plug.z); }
+            if (s < 0) s = 0; if (s >= Hang.Length) { if (s >= 13 && !(Game.I != null && Game.I.Ending != null && Game.I.Ending.Running)) return new Vector3(Map.Plug.x + 5, Mathf.Max(water, Map.Plug.y + 6) + Mathf.Lerp(43, 36, close), Map.Plug.z + 34); float up = Mathf.Lerp(Mathf.Max(water + 330, -160), Mathf.Max(water + 135, Map.Plug.y + 160), close); return new Vector3(Map.Plug.x, up, Map.Plug.z); }
             var h = Hang[s]; float a = h.x * Mathf.Deg2Rad, d = h.y * Mathf.Lerp(1, .55f, close); var st = Map.Stations[s].XZ; return new Vector3(st.x + Mathf.Sin(a) * d, water + d * h.z * Mathf.Lerp(1, 1.5f, close), st.y + Mathf.Cos(a) * d);
         }
-        Vector3 home; bool placed; float sea = -2000;
+        Vector3 home; bool placed; float sea = -2000, big = 1; static readonly int sky = Shader.PropertyToID("_Sky");
         public void Tick(float dt, float water, Vector3 eye)
         {
-            time += dt; tension = Mathf.MoveTowards(tension, wantTension, dt * 1.6f); close = Mathf.Lerp(close, wantClose, 1 - Mathf.Exp(-dt * .9f));
-            var to = Home(world.Now, water); home = placed ? Vector3.Lerp(home, to, 1 - Mathf.Exp(-dt * .7f)) : to; if ((to - home).sqrMagnitude > 1500 * 1500) home = to; placed = true; sea = water; Place(eye.y);
+            time += dt; low = Mathf.MoveTowards(low, world.Now >= 13 && !(Game.I != null && Game.I.Ending != null && Game.I.Ending.Running) ? .42f : 1, dt * (placed ? .5f : 9)); tension = Mathf.MoveTowards(tension, wantTension, dt * 1.6f); close = Mathf.Lerp(close, wantClose, 1 - Mathf.Exp(-dt * .9f));
+            var to = Home(world.Now, water); home = placed ? Vector3.Lerp(home, to, 1 - Mathf.Exp(-dt * .7f)) : to; if ((to - home).sqrMagnitude > 1500 * 1500) home = to; placed = true; sea = water; float away = Vector2.Distance(new Vector2(eye.x, eye.z), new Vector2(Map.Plug.x, Map.Plug.z)); big = 1 + 2.1f * Mathf.Clamp01((away - 220) / 620); Place(eye.y);
         }
         void Place(float eyeY)
         {
-            var foot = Map.Plug; at = home + new Vector3(Mathf.Sin(time * .05f) * 4 * (1 - tension), Mathf.Sin(time * .11f) * 2.5f - tension * 5 + lift * .55f, 0); float rad = MoonRadius; var start = foot + Vector3.up * (9 + lift); var line = at - start; float whole = line.magnitude; if (whole < 1) return; var dir = line / whole;
+            var foot = Map.Plug; at = home + new Vector3(Mathf.Sin(time * .05f) * 4 * (1 - tension), Mathf.Sin(time * .11f) * 2.5f - tension * 5 + lift * .55f, 0); float rad = MoonRadius; var start = foot + Vector3.up * (9 + lift); if (iron.GetFloat(sky) > .5f != big > 1.6f) iron.SetFloat(sky, big > 1.6f ? 1 : 0); var line = at - start; float whole = line.magnitude; if (whole < 1) return; var dir = line / whole;
             if (moon) { moon.position = at; moon.localScale = Vector3.one * rad; moon.rotation = Quaternion.FromToRotation(Vector3.down, -dir) * Quaternion.Euler(0, 180 + Mathf.Sin(time * .031f) * 9, Mathf.Sin(time * .05f) * 3); }
             if (plug) plug.position = foot + new Vector3(0, lift, 0);
-            float len = Mathf.Max(20, whole - rad * .97f); int n = Mathf.Min(Max, Mathf.CeilToInt(len / Pitch) + 1), a = 0, b = 0; float amp = Mathf.Lerp(6, .4f, tension), buzz = tension * .16f; var side = Vector3.Cross(dir, Vector3.forward).normalized; var deep = Vector3.Cross(side, dir); var basis = Quaternion.FromToRotation(Vector3.up, dir);
+            float len = Mathf.Max(20, whole - rad * .97f); float step = Pitch * big; int n = Mathf.Min(Max, Mathf.CeilToInt(len / step) + 1), a = 0, b = 0; bool afar = big > 1.6f; float amp = Mathf.Lerp(6, .4f, tension), buzz = tension * .16f; var side = Vector3.Cross(dir, Vector3.forward).normalized; var deep = Vector3.Cross(side, dir); var basis = Quaternion.FromToRotation(Vector3.up, dir);
             for (int i = 0; i < n; i++)
             {
-                float q = i * Pitch, u = Mathf.Clamp01(q / len), w = Mathf.Sin(u * Mathf.PI), p1 = q * .0105f + time * .32f, p2 = q * .023f - time * .21f + 1.3f; float ox = amp * w * Mathf.Sin(p1) + buzz * Mathf.Sin(time * 47 + i * 1.9f), oz = amp * .7f * w * Mathf.Sin(p2);
+                float q = i * step, u = Mathf.Clamp01(q / len), w = Mathf.Sin(u * Mathf.PI), p1 = q * .0105f + time * .32f, p2 = q * .023f - time * .21f + 1.3f; float ox = amp * w * Mathf.Sin(p1) + buzz * Mathf.Sin(time * 47 + i * 1.9f), oz = amp * .7f * w * Mathf.Sin(p2);
                 var r = basis * Quaternion.FromToRotation(Vector3.up, new Vector3(amp * w * Mathf.Cos(p1) * .0105f, 1, amp * .7f * w * Mathf.Cos(p2) * .023f)) * Quaternion.Euler(0, (i & 1) * 90 + Mathf.Sin(time * .17f + i * .4f) * 3 * (1 - tension), 0); var pos = start + dir * q + side * ox + deep * oz;
-                var m = Matrix4x4.TRS(pos, r, Vector3.one); if (pos.y < sea - 34) continue;                       // the sea hides it
-                if (a < Fine && Mathf.Abs(pos.y - eyeY) < 55) near[a++] = m; else far[b++] = m;
+                var m = Matrix4x4.TRS(pos, r, Vector3.one * big); if (pos.y < sea - (afar ? 7 * big : 34)) continue;                       // the sea hides it
+                if (a < Fine && (afar || Mathf.Abs(pos.y - eyeY) < 55)) near[a++] = m; else far[b++] = m;
             }
             nearN = a; farN = b;
         }
@@ -73,7 +73,7 @@ namespace Bail
         public void Draw(Vector3 eye)
         {
             float d = Vector2.Distance(new Vector2(eye.x, eye.z), new Vector2(Map.Plug.x, Map.Plug.z)); var rp = new RenderParams(iron) { worldBounds = new Bounds(new Vector3(Map.Plug.x, 0, Map.Plug.z), new Vector3(2600, 3200, 2600)), shadowCastingMode = d < 160 ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = d < 160 };
-            if (nearN > 0) Graphics.RenderMeshInstanced(rp, d < 170 ? link : linkFar, 0, near, nearN); if (farN > 0) Graphics.RenderMeshInstanced(rp, linkFar, 0, far, farN);
+            if (nearN > 0) Graphics.RenderMeshInstanced(rp, d < 170 || big > 1.6f && Field.Reach > .7f ? link : linkFar, 0, near, nearN); if (farN > 0) Graphics.RenderMeshInstanced(rp, linkFar, 0, far, farN);
         }
     }
 }

@@ -136,6 +136,9 @@ namespace Bail
             float g = Map.Ground(c.x, c.y), h = SizeOf(m).y * k, y = top - h - (chimney > 0 ? 1.4f : 0); if (y > g + 5.5f) { Plinths.Add(new Plinth { C = c, Yaw = YawAt(s, yaw), W = SizeOf(m).x * k / 2 + .7f, D = SizeOf(m).z * k / 2 + .7f, Lo = g - 5, Hi = y - .02f }); }
             Put(m, new Vector3(c.x, y, c.y), YawAt(s, yaw), k, tint, true); if (chimney > 0) { var q = c + (At(s, 1.2f, -.6f) - At(s, 0, 0)); Put("chimney_stack", new Vector3(q.x, top - 3, q.y), YawAt(s, yaw + 90), 1, tint); }
         }
+        /// <summary>The mill chimneys of Chimney Row: tall, round, brick, each a little out of true. The first of them is out of the water before anything else there.</summary>
+        public readonly List<(Vector3 foot, float top, float r)> Mills = new();
+        void Mill(int s, float x, float z, float top, float r) { var c = At(s, x, z); for (int t = 0; t < 30 && !Free(c, 0, r + .5f, r + .5f, 0); t++) { float a = t * 2.4f, d = 1.2f * Mathf.Sqrt(t); c = At(s, x + d * Mathf.Cos(a), z + d * Mathf.Sin(a)); } var p = G(c); Mills.Add((p, top, r)); Post(p, r + .3f, top - p.y); }
         public int Missed; public struct Plinth { public Vector2 C; public float Yaw, W, D, Lo, Hi; } public readonly List<Plinth> Plinths = new();
         void Hero()
         {
@@ -143,6 +146,8 @@ namespace Bail
             Top("house_e", 0, 21, 46, -100, -2.0f, 2, 1); Top("house_b", 0, 33, 58, -80, -2.9f, 3, 1); Top("house_a", 0, 27, 34, -60, -3.6f, 4, 1); Top("house_c", 0, 12, 52, -140, -5.0f, 1); Top("house_f", 0, 22, 52, -90, -6.3f, 3, 1);
             Top("house_b", 0, -4, 46, 170, -7.8f, 5, 1); Top("house_a", 0, 5, 50, 200, -8.8f, 6); Top("house_e", 0, -16, 45, 190, -10.2f, 7); Top("house_c", 0, -29, 37, 150, -11.6f, 2); Top("house_f", 0, -27, 24, 120, -12.8f, 1, 1); Top("house_a", 0, -20, 15, 95, -13.6f, 5); Top("house_d", 0, 19.5f, 26, -95, -9.2f, 0, 1); Top("house_d", 0, -19, 6, 88, -15.2f, 3, 1);
             // station 1
+            Mill(1, -13.5f, 47, -8.2f, 1.7f); Mill(1, -5.5f, 58, -10.4f, 1.55f); Mill(1, 4.5f, 70, -6.6f, 1.9f); Mill(1, -26, 40, -12.6f, 1.45f); Mill(1, 17, 74, -11.4f, 1.6f);
+            Top("house_b", 1, -8.5f, 49, 172, -15.8f, 1, 1); Top("house_e", 1, 4, 57, 184, -16.9f, 4, 1); Top("house_a", 1, -24, 46, 150, -16.6f, 2, 1); Top("house_c", 1, 15, 56, 200, -15.6f, 5); Top("house_f", 1, 26, 47, 215, -18, 7, 1); Top("house_a", 1, -15, 62, 165, -14.9f, 3, 1); Top("house_e", 1, -3, 74, 180, -14.2f, 6, 1); Top("house_b", 1, 24, 68, 200, -14.6f, 3, 1);
             Top("house_c", 1, 13.5f, 31, -150, -17.2f, 4); Top("house_a", 1, 21, 20, -95, -19, 3, 1); Top("house_b", 1, -20, 27, 120, -20.4f, 1, 1); Top("house_a", 1, 5, 40, 178, -21.6f, 5); Top("house_f", 1, -8, 41, 170, -22.8f, 2, 1); Top("house_d", 1, -16, 5, 90, -24, 6, 1); Top("house_d", 1, 20, 9, -88, -25.2f, 7, 1); Top("house_d", 1, -17, 14, 96, -26.2f, 1);
             // round the square and down Tram Street the fronts face the player
             Top("house_e", 2, 22, 24, -100, -22.5f, 2, 1); Top("house_a", 2, 20, 15.5f, -92, -24, 5); Top("house_b", 2, -20, 4, 90, -26.4f, 3);
@@ -198,7 +203,7 @@ namespace Bail
         public IEnumerator Far(Transform r)
         {
             root = r; var stone = new Stone(); foreach (var p in Plinths) stone.Plinth(p.C, p.Yaw, p.W, p.D, p.Lo, p.Hi); yield return null;
-            Mole(stone); foreach (var t in Things) if (t.M == "chimney_stack") stone.Chimney(t.P, t.Q, t.S.x, t.Tint); stone.Make("plinths", r); yield return null;
+            Mole(stone); foreach (var (f, h, w) in Mills) stone.Shaft(f, w, h); foreach (var t in Things) if (t.M == "chimney_stack") stone.Chimney(t.P, t.Q, t.S.x, t.Tint); stone.Make("plinths", r); yield return null;
             foreach (var c in cells.Values)
             {
                 var w = new Weld("far", r, 4000, Mat(0)); int n = 0; foreach (int i in c.Items) { var t = Things[i]; if (!t.Far) continue; string f = t.M == "wall_stair" ? "wall_seg_far" : Kit.Has(t.M + "_far") ? t.M + "_far" : t.M; if (!Kit.Has(f)) continue; w.Add(f, t.P, t.Q, t.S, tints[t.Tint & 7]); if (++n % 3 == 0) yield return null; }
@@ -285,6 +290,14 @@ namespace Bail
         {
             void Box(float x, float w, float d, float y0, float y1, float cap) { Vector3 P(float a, float y, float b) => at + q * (new Vector3(x + a, y, b) * k); Quad(P(-w, y0, d), P(w, y0, d), P(w, y1, d), P(-w, y1, d)); Quad(P(w, y0, -d), P(-w, y0, -d), P(-w, y1, -d), P(w, y1, -d)); Quad(P(w, y0, d), P(w, y0, -d), P(w, y1, -d), P(w, y1, d)); Quad(P(-w, y0, -d), P(-w, y0, d), P(-w, y1, d), P(-w, y1, -d)); Quad(P(-w, y1, d), P(w, y1, d), P(w, y1, -d), P(-w, y1, -d)); }
             Use(tint % 3 == 0 ? 0xB08D74 : 0x955B47, 3, .85f); Box(0, .7f, .4f, -1.5f, 2.35f, 0); Use(0x8E8471, 4, .8f); Box(0, .78f, .48f, 2.2f, 2.42f, 0); Use(0xA9583A, 7, .75f); Box(-.42f, .13f, .13f, 2.42f, 3.1f, 0); Box(.05f, .13f, .13f, 2.42f, 3.25f, 0); Box(.46f, .13f, .13f, 2.42f, 3.0f, 0);
+        }
+        /// <summary>A round brick shaft on a square foot, with bands, a corbelled crown and an iron ring or two.</summary>
+        public void Shaft(Vector3 foot, float r, float top)
+        {
+            const int A = 20; float h = top - foot.y; var lean = new Vector3(Lay.R((int)foot.x, 5, 3, -.03f, .03f), 0, Lay.R((int)foot.z, 6, 3, -.03f, .03f)); Vector3 P(float a, float rr, float y) => foot + new Vector3(Mathf.Cos(a) * rr, y, Mathf.Sin(a) * rr) + lean * y;
+            void Ring(float r0, float y0, float r1, float y1, float ao = 1) { int o = v.Count; float slope = (r0 - r1) / Mathf.Max(.05f, Mathf.Abs(y1 - y0)); for (int i = 0; i <= A; i++) { float a = i * Mathf.PI * 2 / A; var n0 = new Vector3(Mathf.Cos(a), slope, Mathf.Sin(a)).normalized; V(P(a, r0, y0), n0, ao); V(P(a, r1, y1), n0); if (i < A) { int q = o + i * 2; t.Add(q); t.Add(q + 1); t.Add(q + 2); t.Add(q + 1); t.Add(q + 3); t.Add(q + 2); } } }
+            Use(0x8A8272, 4); Ring(r * 1.75f, -6, r * 1.55f, 2.6f, .6f); Ring(r * 1.55f, 2.6f, r * 1.2f, 3.1f); float y0 = 3.1f, c = r * 1.2f; int bands = 4; for (int b = 0; b < bands; b++) { float y1 = Mathf.Lerp(3.1f, h - 2.4f, (b + 1f) / bands), e = Mathf.Lerp(r * 1.2f, r * .74f, (b + 1f) / bands); Use(b % 2 == 0 ? 0xA25A42 : 0x93503C, 3, .85f); Ring(c, y0, e, y1 - .35f, .9f); if (b < bands - 1) { Use(0x5A5650, 8, .5f, .8f); Ring(e + .07f, y1 - .35f, e + .07f, y1); } y0 = y1 - (b < bands - 1 ? 0 : .35f); c = e; }
+            Use(0xC9B48C, 4, .8f); Ring(c, h - 2.75f, c + .28f, h - 2.2f); Use(0xA25A42, 3, .85f); Ring(c + .28f, h - 2.2f, c + .2f, h - 1.1f); Use(0xC9B48C, 4, .8f); Ring(c + .2f, h - 1.1f, c + .5f, h - .5f); Ring(c + .5f, h - .5f, c + .46f, h); Ring(c + .46f, h, c - .12f, h + .02f); Use(0x241F1C, 0, 1); Ring(c - .12f, h + .02f, c - .2f, h - 1.6f, .3f); Ring(c - .2f, h - 1.6f, .01f, h - 1.6f, .2f);
         }
         /// <summary>A stone arm into the sea with a parapet on its weather side and a rounded end.</summary>
         public void Arm(List<Vector2> path, float w0, float w1, float top, float deep)

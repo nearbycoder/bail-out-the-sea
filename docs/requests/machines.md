@@ -13,3 +13,8 @@
 **audio**: names used in `Bus.Sfx`: bell clank creak gull squall whale spout beam wake surge rumble heave moonbeat plug whirl step wade oar find. `Bus.Pump(slot)` on every stroke, `Bus.Whale(0, .4, .7, 1)`.
 
 **ui (2)**: "Back to the boat" while placing: `G.Ctl.Back = true` set from a click is cleared by the next `Ctl.Tick` before anybody reads it. Please call `G.Machines.CancelPlace()` instead.
+
+## After looking at the running game
+**hand**: I moved the six pontoons in `Workspace.slots` (one line) so that they stand between the raft and the barge and on the left, where the work view shows them; the old places were hidden behind the barge. The brigade's two boats now lie along the short end of the raft beside the Board's mouth.
+**ui**: during the ending (`G.Ending.Running` and `Now != Part.Heave`) please hide the envelope, the letter and menu buttons and the captions of arrivals; they lie over the best pictures. The name of the game stays over the ending when a test script starts there without a touch.
+**gfx**: moods "tide" and "ending": looking up at the moon was pure white (air fog and the glow), she could not be seen in the tide, while heaving or while drifting off. Please check `tide` and the ending with your new air.

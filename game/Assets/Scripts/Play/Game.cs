@@ -28,9 +28,9 @@ namespace Bail
         /// <summary>The same with a watch in the hand, for `perf`: milliseconds of every part, added up.</summary>
         void Measured(float dt)
         {
-            Cost ??= new double[parts.Count]; CostFrames++; for (int i = 0; i < parts.Count; i++) { long a = System.Diagnostics.Stopwatch.GetTimestamp(); try { parts[i].Tick(dt); } catch (Exception x) { Fault(parts[i], x); } Cost[i] += (System.Diagnostics.Stopwatch.GetTimestamp() - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
+            if (Cost == null || Cost.Length != parts.Count) Cost = new double[parts.Count]; CostFrames++; for (int i = 0; i < parts.Count; i++) { long a = System.Diagnostics.Stopwatch.GetTimestamp(); try { parts[i].Tick(dt); } catch (Exception x) { Fault(parts[i], x); } Cost[i] += (System.Diagnostics.Stopwatch.GetTimestamp() - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
         }
-        public double[] Cost; public int CostFrames; public string CostName(int i) => parts[i].GetType().Name;
+        [NonSerialized] public double[] Cost; [NonSerialized] public int CostFrames; public string CostName(int i) => parts[i].GetType().Name;
         /// <summary>One part falls over: the others carry on, and the log says so (each fault once, not sixty times a second).</summary>
         void Fault(IPart p, Exception x) { if (faults.Add(p.GetType().Name + x.GetType().Name + x.StackTrace?.Split('\n')[0])) Debug.LogException(x); }
         readonly HashSet<string> faults = new();

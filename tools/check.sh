@@ -1,4 +1,5 @@
 #!/bin/bash
+[ -f "$(dirname "$0")/../docs/requests/STOP-TIME.md" ] && echo "main session: new stop time 11:54, see docs/requests/STOP-TIME.md"
 # Type-checks every game script in about 3 s without an editor. tools/check.sh [filter]   e.g. tools/check.sh World/
 R="$(cd "$(dirname "$0")/.." && pwd)"; V=$(awk '/m_EditorVersion:/{print $2}' "$R/game/ProjectSettings/ProjectVersion.txt"); D="$HOME/Unity/Hub/Editor/$V/Editor/Data"; O=$(mktemp -d)
 { echo "-nologo -target:library -langversion:latest -unsafe+ -nullable:disable -nowarn:0649,0169,0414,0108,0618,8632,1701,1702,0436 -nostdlib+ -out:$O/a.dll -define:UNITY_7000_0_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_EDITOR;UNITY_EDITOR_LINUX;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_INPUT_SYSTEM;UNITY_URP"

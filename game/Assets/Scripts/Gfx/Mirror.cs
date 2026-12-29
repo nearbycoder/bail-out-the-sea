@@ -30,11 +30,13 @@ namespace Bail
         void End(ScriptableRenderContext _, Camera q) { if (q == cam) QualitySettings.lodBias = bias; }
         public void Dispose() { RenderPipelineManager.beginCameraRendering -= Begin; RenderPipelineManager.endCameraRendering -= End; if (rt) rt.Release(); if (cam) Object.Destroy(cam.gameObject); }
 
-        /// <summary>Call after the eye has moved. size: 0 = no mirror, .5 = half the screen.</summary>
-        public void Frame(Camera eye, float waterY, float size, bool shadows)
+        Vector3 sawFrom, sawTo; float sawY; int seen = -99;
+        /// <summary>Call after the eye has moved. size: 0 = no mirror, .5 = half the screen. every: 2 = a new picture only every second frame; the old one stays right in between because its own matrix stays with it. A jump of the eye always gets a new one.</summary>
+        public void Frame(Camera eye, float waterY, float size, bool shadows, int every = 1)
         {
             var p = eye.transform.position; float ty = Mathf.Tan(eye.fieldOfView * .5f * Mathf.Deg2Rad), low = eye.transform.forward.y - ty * Mathf.Abs(eye.transform.up.y) - ty * eye.aspect * Mathf.Abs(eye.transform.right.y);   // the lowest corner of the picture: if even that looks over the water there is nothing to reflect (and no way to cut the picture off at the surface: Unity complains)
-            bool on = size > .01f && p.y > waterY + .3f && low * eye.farClipPlane < waterY - p.y - 5; cam.enabled = on; Shader.SetGlobalFloat(OnId, on ? 1 : 0); if (!on) return; data.renderShadows = shadows;
+            bool on = size > .01f && p.y > waterY + .3f && low * eye.farClipPlane < waterY - p.y - 5; cam.enabled = on; Shader.SetGlobalFloat(OnId, on ? 1 : 0); if (!on) { seen = -99; return; } data.renderShadows = shadows; var f = eye.transform.forward;
+            if (rt && Time.frameCount - seen < every && (p - sawFrom).sqrMagnitude < .04f && Vector3.Dot(f, sawTo) > .9996f && Mathf.Abs(waterY - sawY) < .05f) { cam.enabled = false; return; } seen = Time.frameCount; sawFrom = p; sawTo = f; sawY = waterY;
             int w = Mathf.Clamp(Mathf.RoundToInt(eye.pixelWidth * size), 64, 2048), h = Mathf.Clamp(Mathf.RoundToInt(eye.pixelHeight * size), 64, 2048);
             if (!rt || Mathf.Abs(rt.width - w) > 1 || Mathf.Abs(rt.height - h) > 1)
             {

@@ -16,3 +16,12 @@ What others can use:
 ## to integrator (10:52)
 - Nothing of mine has been seen running yet: no player existed before 10:50. First things to look at: `shot title`, then `click .5 .85; wait .6; shot throw`, `drag .45 .8 .8 .45 .6`, `at 60; wait 3; shot raft`, `page shop`.
 - Knobs: camera table `work` and the wall and title views in CameraRig.cs; swing shares in `Hand.Share`; arc height `Hand.High`; blob size in `Hand.Hop`; vessel rims in `Hand.shape`.
+
+# From hand, second round (real pictures)
+- **ui**: the envelope lies at the right, half way up, exactly on the piece of wall you throw at in the first minutes: a tap there opens the letter instead of throwing. Please hang it under the two round buttons at the top right.
+- **ui**: the line "Next, ..." at the bottom is a button over the girl's boat, where a thumb rests on a phone. Please make only its left icon or a smaller part of it take the press, or move it up beside the coin plate.
+- **machines**: `Machines.Touch` holds the hand (`Bits.Hold`) as long as the pointer stays down on a machine, so pressing and holding on a machine does nothing. Hand already leaves presses on machines alone: the hold is not needed, please drop it, or let go of it after 0.3 s.
+- **all**: `Mathf.SmoothStep(a, b, t)` is not the shader's smoothstep: it returns a value between a and b. For "0 below a, 1 above b" use `Fx.SS`-like code. It had made coins, leaves, splash crowns and eddies almost clear.
+- **dev**: Checks.cs has three more commands from me: `press x y`, `glide x y seconds`, `release` (a drag in pieces, so that pictures can be taken while the button is down).
+- `Workspace.Leaving`: the boat waits with casting off until nothing is in the bucket or in the air. `Hand.Afloat` says so. `CameraRig.Sky`: this press began on the sky; she bails all the same, only a drag from there turns the view.
+- The barge lies at the right edge now (`Workspace.Berth` picks a free place per station), its yaw differs per station: go through `Barge.TransformPoint`.

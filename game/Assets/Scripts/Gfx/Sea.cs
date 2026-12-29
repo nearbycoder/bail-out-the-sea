@@ -72,7 +72,7 @@ namespace Bail
             if (!eye || !eye.isActiveAndEnabled) { eye = Camera.main; if (!eye) return; var d = eye.GetUniversalAdditionalCameraData(); d.requiresColorOption = CameraOverrideOption.On; d.requiresDepthOption = CameraOverrideOption.On; }
             var p = eye.transform.position; var f = eye.transform.forward; float y = g.Env.WaterY, up = Mathf.Max(0, p.y - y); var fl = new Vector2(f.x, f.z); float ahead = Mathf.Min(11, up * 1.6f + 3); var c = new Vector2(p.x, p.z) + fl * ahead; const float snap = .22f;
             grid.position = new Vector3(Mathf.Round(c.x / snap) * snap, y, Mathf.Round(c.y / snap) * snap);
-            int q = g.Env.Tier; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .8f; mirror.Frame(eye, y, size, q >= 3); WaterBlob.DrawAll();
+            int q = g.Env.Tier; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .8f; mirror.Frame(eye, y, size, q >= 3, q >= 3 || Time.captureFramerate > 0 ? 1 : 2); WaterBlob.DrawAll();
         }
 
         /// <summary>Surface height with waves, in world y.</summary>
