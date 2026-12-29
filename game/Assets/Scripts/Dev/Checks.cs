@@ -25,6 +25,12 @@ namespace Bail
         {
             yield return new WaitForEndOfFrame(); yield return null; if (rest == null) Say($"first picture {Time.realtimeSinceStartup:0.00} s after the start"); float t = Time.realtimeSinceStartup; while (G.World.Ready < 1 && Time.realtimeSinceStartup - t < 20) yield return null; if (rest == null) Say($"world ready {Time.realtimeSinceStartup:0.00} s after the start, tier {QualitySettings.GetQualityLevel()}");
         }
+        IEnumerator Still(string model, string name)
+        {
+            var at = new Vector3(0, 900, 0); var o = Kit.Spawn(model, null, at, Quaternion.Euler(0, 24, 0), 1); var rs = o.GetComponentsInChildren<Renderer>(); var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); float size = b.extents.magnitude; var c = G.Cam.Cam; float far = c.farClipPlane; G.Env.Lab(9, false); G.Env.Lab(10, false);
+            G.Cam.Set(CameraRig.Shot.Script); foreach (var (n, col) in new[] { ("-black", Color.black), ("-white", Color.white) }) { c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = col; c.farClipPlane = size * 14; for (int i = 0; i < 8; i++) { G.Cam.Look(b.center + new Vector3(-.55f, .42f, -1).normalized * size * 5.4f, b.center, 21, 0); yield return null; } yield return new WaitForEndOfFrame(); var t = ScreenCapture.CaptureScreenshotAsTexture(); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, name + n + ".png"), t.EncodeToPNG()); Destroy(t); yield return null; }
+            c.clearFlags = CameraClearFlags.Skybox; c.farClipPlane = far; Destroy(o.gameObject); G.Env.Lab(9, true); G.Env.Lab(10, true); Say("still " + name);
+        }
         Coroutine rolling; IEnumerator Roll(int where) { while (true) { if (!G.Hand.Busy) G.Hand.AutoThrow(where < 0 ? Best() : (Bail.Rules.Dest)where); yield return null; } }
         /// <summary>dolly from at from2 at2 fov seconds: a straight, even move of the camera from one view to another.</summary>
         IEnumerator Dolly(string[] a) { Vector3 p = V(a[1]), q = V(a[2]), p2 = V(a[3]), q2 = V(a[4]); float fov = F(a[5]), secs = F(a[6]); G.Cam.Set(CameraRig.Shot.Script); for (float t = 0; t <= secs; t += Time.deltaTime) { float k = t / secs; G.Cam.Look(Vector3.Lerp(p, p2, k), Vector3.Lerp(q, q2, k), fov, 0); yield return null; } }
@@ -35,6 +41,7 @@ namespace Bail
             {
                 // for the film, all three run on while the next commands (film) go ahead: she keeps throwing; the camera travels; the sea falls
                 case "roll": return Now(() => rolling = StartCoroutine(Roll(x == "" ? -1 : int.Parse(x)))); case "dolly": return Now(() => StartCoroutine(Dolly(a))); case "sink": return Now(() => StartCoroutine(Sink(F(x), F(y))));
+                case "still": return Still(x, y);   // still <model> <name>: one model alone, high up in the game's own light, before black and before white; build/pails.py makes a cut-out of the two
                 case "seen": return Now(Seen);   // what stands in front of the lens
                 case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
                 case "restart": return Again(false); case "wipe": return Again(true);
