@@ -1,5 +1,4 @@
 #!/bin/bash
-[ -f "$(dirname "$0")/../docs/requests/STOP-TIME.md" ] && echo "main session: new stop time 11:54, see docs/requests/STOP-TIME.md"
 # Drives the real game (the Linux test player) without a window and takes its picture:
 #   tools/play.sh "at 12; wait 3; shot streets"  [-fps 30] ...   -> build/play/*.png    (commands: game/Assets/Scripts/Dev/Driver.cs)
 #   SIZE=390x844 for another window, OUT=folder, BUILD=1 builds the player first (tools/dev.sh), PLAYER=another player, LIMIT=seconds, LOUD=1 for sound
