@@ -1,0 +1,34 @@
+{
+  "version": "1.0.1",
+  "sums": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/SHA256SUMS.txt",
+  "files": [
+    {
+      "id": "windows",
+      "name": "Windows",
+      "needs": "Windows 10 or 11, 64-bit",
+      "bytes": 130565977,
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-windows.zip"
+    },
+    {
+      "id": "mac",
+      "name": "Mac",
+      "needs": "Apple silicon, M1 or newer",
+      "bytes": 123654765,
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-mac.zip"
+    },
+    {
+      "id": "linux",
+      "name": "Linux",
+      "needs": "64-bit x86",
+      "bytes": 132190661,
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-linux.zip"
+    },
+    {
+      "id": "android",
+      "name": "Android",
+      "needs": "64-bit phones and tablets",
+      "bytes": 81345289,
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-android.apk"
+    }
+  ]
+}
