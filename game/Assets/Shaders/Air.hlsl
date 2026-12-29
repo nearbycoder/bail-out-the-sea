@@ -55,7 +55,7 @@ float3 SkyBase(float3 d)
 half3 Ambient(half3 n)
 {
     half3 side = _Horizon.rgb*.55+_SkyGlow.rgb*.12*saturate(dot(n.xz, _SunDir.xz)*.5+.5);
-    half3 up = _Zenith.rgb*.95+_Horizon.rgb*.25; half3 c = lerp(side, up, saturate(n.y));
+    half3 up = _Zenith.rgb*.60+_Horizon.rgb*.50+_SunCol.rgb*.02; half3 c = lerp(side, up, saturate(n.y)); c = lerp(dot(c, half3(.3, .59, .11)).xxx, c, .55);   // the whole sky and what the walls throw back, not only the blue overhead
     return lerp(c, _GroundCol.rgb*.8+_SunCol.rgb*.03, saturate(-n.y))*_AirQ.y;
 }
 
