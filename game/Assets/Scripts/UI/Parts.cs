@@ -70,8 +70,8 @@ namespace Bail
         static VisualElement Words(Color c, bool shade) { var b = new VisualElement().Dead().Cls("abs col"); b.style.alignItems = Align.Center; b.style.left = b.style.right = 0; foreach (var s in new[] { "Bail Out", "the Sea" }) { var l = Ink.Text(s, "title big center nowrap", c); if (shade) l.style.textShadow = new TextShadow { offset = new Vector2(0, 5), blurRadius = 10, color = new Color(.02f, .13f, .15f, .75f) }; b.Add(l); } return b; }
         public void Fit()
         {
-            if (gone) return; float f = Mathf.Min((u.W - 90) / 5.4f, u.H / (u.Tall ? 6.6f : 4.7f), 150); H = f * 2.5f; foreach (var b in new[] { dry, wet }) { int k = 0; foreach (Label l in b.Children()) { l.style.fontSize = k == 0 ? f : f * 1.12f; l.style.height = f * 1.1f; l.style.marginTop = k++ == 0 ? 0 : -f * .02f; } }
-            float w = Mathf.Min(u.W - 40, f * 6.6f); this.At((u.W - w) / 2 + (u.Tight ? 14 : 0), u.InT + (u.Tall ? u.H * .15f : u.H * .07f), null, null, w, H); wet.style.width = w; go.style.top = H + 14; clip.style.left = 0; clip.style.width = w; line.At(-w * .03f, 0, null, null, w * 1.06f, 24);
+            if (gone) return; float f = Mathf.Min((u.W - 90) / 5.4f, u.H / (u.Tall ? 6.6f : 5.4f), 150); H = f * 2.5f; foreach (var b in new[] { dry, wet }) { int k = 0; foreach (Label l in b.Children()) { l.style.fontSize = k == 0 ? f : f * 1.12f; l.style.height = f * 1.1f; l.style.marginTop = k++ == 0 ? 0 : -f * .02f; } }
+            float w = Mathf.Min(u.W - 40, f * 6.6f); /* on a wide screen it stands on the right: the moon and her chain hang on the left, and they are what the game is about */ this.At(u.Tall ? (u.W - w) / 2 : u.W - w * .93f - u.InR, u.InT + (u.Tall ? u.H * .15f : u.H * .05f), null, null, w, H); wet.style.width = w; go.style.top = H + 14; clip.style.left = 0; clip.style.width = w; line.At(-w * .03f, 0, null, null, w * 1.06f, 24);
         }
         public void Sink() { if (sink < 0) sink = 0; }
         public void Tick(float dt)
