@@ -69,7 +69,7 @@ namespace Bail
 
         /// <summary>After everything has moved: put the grid under the eye and take the mirror picture.</summary>
         internal void LateTick()
-        {
+        { if (g != null && g.Cam != null) Detail.Tick(g.Cam.Cam);
             if (!eye || !eye.isActiveAndEnabled) { eye = Camera.main; if (!eye) return; var d = eye.GetUniversalAdditionalCameraData(); d.requiresColorOption = CameraOverrideOption.On; d.requiresDepthOption = CameraOverrideOption.On; }
             var p = eye.transform.position; var f = eye.transform.forward; float y = g.Env.WaterY, up = Mathf.Max(0, p.y - y); var fl = new Vector2(f.x, f.z); float ahead = Mathf.Min(11, up * 1.6f + 3); var c = new Vector2(p.x, p.z) + fl * ahead; const float snap = .22f;
             grid.position = new Vector3(Mathf.Round(c.x / snap) * snap, y, Mathf.Round(c.y / snap) * snap);

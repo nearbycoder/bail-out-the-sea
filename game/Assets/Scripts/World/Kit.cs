@@ -21,7 +21,8 @@ namespace Bail
         const MeshUpdateFlags Quick = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers;
 
         /// <summary>A part that can move on its own. Its mesh is drawn around the pivot, so turn its transform and it turns where it should.</summary>
-        public sealed class Node { public string Name; public Vector3 Pivot; public Bounds Bounds; internal Vtx[] V; internal int[] I; internal Mesh Made; }
+        public sealed class Node { public string Name; public Vector3 Pivot; public Bounds Bounds; internal Vtx[] V; internal int[] I; internal Mesh Made; int[][] lower; /// <summary>The corner lists of the coarser versions, see Detail.</summary>
+            internal int[][] Lower => lower ??= Detail.Make(V, I); internal int[] At(int k) { while (k > 0 && Lower[k] == null) k--; return k == 0 ? I : Lower[k]; } }
         internal sealed class Model { public string Name; public Node[] Nodes; public Bounds Bounds; public int Triangles; public Mesh Whole; public bool Missing; }
 
         static readonly Dictionary<string, Model> models = new();
@@ -68,10 +69,21 @@ namespace Bail
             var m = Get(name); if (m.Nodes.Length == 1 && m.Nodes[0].Pivot == Vector3.zero && node == null) return Of(m, m.Nodes[0]);
             if (node != null) { foreach (var n in m.Nodes) if (n.Name == node) return Of(m, n); Complain(name + "/" + node, "Kit: " + name + " has no part called " + node); return Of(m, m.Nodes[0]); }
             if (m.Whole) return m.Whole; int nv = 0, ni = 0; foreach (var n in m.Nodes) { nv += n.V.Length; ni += n.I.Length; } var v = new Vtx[nv]; var x = new int[ni]; int a = 0, b = 0;
-            foreach (var n in m.Nodes) { for (int i = 0; i < n.V.Length; i++) { v[a + i] = n.V[i]; v[a + i].P += n.Pivot; } for (int i = 0; i < n.I.Length; i++) x[b + i] = n.I[i] + a; a += n.V.Length; b += n.I.Length; }
-            return m.Whole = Build(name, v, nv, x, ni, m.Bounds);
+            var low = Melted(m.Nodes, null); foreach (var n in m.Nodes) { for (int i = 0; i < n.V.Length; i++) { v[a + i] = n.V[i]; v[a + i].P += n.Pivot; } for (int i = 0; i < n.I.Length; i++) x[b + i] = n.I[i] + a; a += n.V.Length; b += n.I.Length; }
+            return m.Whole = Build(name, v, nv, x, ni, m.Bounds, low);
         }
-        static Mesh Of(Model m, Node n) { if (!n.Made) n.Made = Build(m.Name + "/" + n.Name, n.V, n.V.Length, n.I, n.I.Length, n.Bounds); return n.Made; }
+        /// <summary>The coarser versions of several parts together. `turned` says which of them are mirrored.</summary>
+        internal static int[][] Melted(IReadOnlyList<Node> parts, IReadOnlyList<bool> turned)
+        {
+            var l = new int[Detail.Levels][]; int before = 0; foreach (var n in parts) before += n.I.Length;
+            for (int k = 1; k < Detail.Levels; k++)
+            {
+                int c = 0; foreach (var n in parts) c += n.At(k).Length; if (c > before * .85f) continue; before = c; var y = l[k] = new int[c]; int a = 0, b = 0;
+                for (int j = 0; j < parts.Count; j++) { var q = parts[j].At(k); bool t = turned != null && turned[j]; for (int i = 0; i + 2 < q.Length; i += 3) { y[b] = q[i] + a; y[b + 1] = q[t ? i + 2 : i + 1] + a; y[b + 2] = q[t ? i + 1 : i + 2] + a; b += 3; } a += parts[j].V.Length; }
+            }
+            return l;
+        }
+        static Mesh Of(Model m, Node n) { if (!n.Made) n.Made = Build(m.Name + "/" + n.Name, n.V, n.V.Length, n.I, n.I.Length, n.Bounds, n.Lower); return n.Made; }
 
         /// <summary>Puts a model into the world: an object with one child per moving part, each named after its node and standing on its pivot.</summary>
         public static GameObject Spawn(string name, Transform parent, Vector3 pos, Quaternion rot, float scale = 1) => Spawn(name, parent, pos, rot, new Vector3(scale, scale, scale));
@@ -81,7 +93,7 @@ namespace Bail
             foreach (var n in m.Nodes)
             {
                 var c = new GameObject(n.Name); c.transform.SetParent(t, false); c.transform.localPosition = n.Pivot; c.AddComponent<MeshFilter>().sharedMesh = Of(m, n); var r = c.AddComponent<MeshRenderer>(); r.sharedMaterial = material;
-                r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; Detail.Watch(r, n.Made);
             }
             return g;
         }
@@ -128,11 +140,12 @@ namespace Bail
         }
         static int Zig(int z) => (z >> 1) ^ -(z & 1);
         static Bounds Span(Vector3 lo, Vector3 hi) { var b = new Bounds(); b.SetMinMax(lo, hi); return b; }
-        internal static Mesh Build(string name, Vtx[] v, int nv, int[] x, int ni, Bounds bounds)
+        static readonly List<MeshLodRange> ranges = new();
+        internal static Mesh Build(string name, Vtx[] v, int nv, int[] x, int ni, Bounds bounds, int[][] lower = null)
         {
-            var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertexBufferParams(nv, Layout); m.SetVertexBufferData(v, 0, 0, nv, 0, Quick);
+            x = Detail.Join(x, ni, lower, ranges); if (ranges.Count > 1) ni = x.Length; var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertexBufferParams(nv, Layout); m.SetVertexBufferData(v, 0, 0, nv, 0, Quick);
             if (nv <= 65535) { var s = new ushort[ni]; for (int i = 0; i < ni; i++) s[i] = (ushort)x[i]; m.SetIndexBufferParams(ni, IndexFormat.UInt16); m.SetIndexBufferData(s, 0, 0, ni, Quick); } else { m.SetIndexBufferParams(ni, IndexFormat.UInt32); m.SetIndexBufferData(x, 0, 0, ni, Quick); }
-            m.subMeshCount = 1; m.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = bounds, vertexCount = nv }, Quick); m.bounds = bounds; m.UploadMeshData(true); return m;   // nobody reads meshes back: the engine need not keep a second copy (Weld works from the arrays here)
+            m.subMeshCount = 1; m.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = bounds, vertexCount = nv }, Quick); m.bounds = bounds; if (ranges.Count > 1) { m.lodCount = ranges.Count; for (int k = 0; k < ranges.Count; k++) m.SetLod(0, k, ranges[k], Quick); } m.UploadMeshData(true); return m;   // nobody reads meshes back: the engine need not keep a second copy (Weld works from the arrays here)
         }
         /// <summary>What stands in for a model that is not there yet: a pink and yellow crate, 0.8 m, impossible to overlook and to crash on.</summary>
         static Model Crate(string name)
@@ -241,7 +254,7 @@ namespace Bail
         GameObject Melt(string called, Transform under, List<Item> items, Vector3 o)
         {
             int nv = 0, ni = 0; foreach (var q in items) foreach (var n in Kit.Nodes(q.Name)) { nv += n.V.Length; ni += n.I.Length; } if (ni == 0) return null;
-            var v = new Kit.Vtx[nv]; var x = new int[ni]; int a = 0, b = 0; Vector3 lo = Vector3.one * 1e9f, hi = -lo;
+            var parts = new List<Kit.Node>(); var flip = new List<bool>(); foreach (var q in items) { bool f = q.At.determinant < 0; foreach (var n in Kit.Nodes(q.Name)) { parts.Add(n); flip.Add(f); } } var low = Kit.Melted(parts, flip); var v = new Kit.Vtx[nv]; var x = new int[ni]; int a = 0, b = 0; Vector3 lo = Vector3.one * 1e9f, hi = -lo;
             foreach (var q in items)
             {
                 var t = q.At; var it = t.inverse.transpose; bool turned = t.determinant < 0, dye = q.Tint != Color.white; float dr = Dye(q.Tint.r), dg = Dye(q.Tint.g), db = Dye(q.Tint.b);
@@ -255,8 +268,8 @@ namespace Bail
                     for (int i = 0; i + 2 < n.I.Length; i += 3) { x[b] = n.I[i] + a; x[b + 1] = n.I[turned ? i + 2 : i + 1] + a; x[b + 2] = n.I[turned ? i + 1 : i + 2] + a; b += 3; } a += n.V.Length;
                 }
             }
-            var bounds = new Bounds(); bounds.SetMinMax(lo, hi); var g = new GameObject(called); g.transform.SetParent(under, false); g.transform.localPosition = o; g.AddComponent<MeshFilter>().sharedMesh = Kit.Build(called, v, nv, x, ni, bounds);
-            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = material ? material : Kit.Mat; r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return g;
+            var bounds = new Bounds(); bounds.SetMinMax(lo, hi); var g = new GameObject(called); g.transform.SetParent(under, false); g.transform.localPosition = o; g.AddComponent<MeshFilter>().sharedMesh = Kit.Build(called, v, nv, x, ni, bounds, low);
+            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = material ? material : Kit.Mat; r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; Detail.Watch(r, g.GetComponent<MeshFilter>().sharedMesh); return g;
         }
         /// <summary>The material's _Tint multiplies in linear light; this gives the same colour on the stored sRGB byte.</summary>
         static float Dye(float k) => Mathf.Pow(Mathf.Max(0, Mathf.GammaToLinearSpace(k)), 1 / 2.2f); static byte Dye(byte c, float k) => (byte)Mathf.Min(255, c * k + .5f);

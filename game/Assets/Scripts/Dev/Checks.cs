@@ -25,6 +25,17 @@ namespace Bail
         {
             yield return new WaitForEndOfFrame(); yield return null; if (rest == null) Say($"first picture {Time.realtimeSinceStartup:0.00} s after the start"); float t = Time.realtimeSinceStartup; while (G.World.Ready < 1 && Time.realtimeSinceStartup - t < 20) yield return null; if (rest == null) Say($"world ready {Time.realtimeSinceStartup:0.00} s after the start, tier {QualitySettings.GetQualityLevel()}");
         }
+        /// <summary>What the picture is made of: triangles in sight, and the dozen biggest things.</summary>
+        void Heavy()
+        {
+            var c = G.Cam.Cam; var pl = GeometryUtility.CalculateFrustumPlanes(c); var l = new System.Collections.Generic.List<(long n, string s)>(); long all = 0, full = 0;
+            foreach (var f in FindObjectsByType<MeshFilter>())
+            {
+                var r = f.GetComponent<MeshRenderer>(); var m = f.sharedMesh; if (!r || !m || !r.enabled || !GeometryUtility.TestPlanesAABB(pl, r.bounds)) continue; int k = m.lodCount > 1 ? Mathf.Clamp(r.forceMeshLod, 0, m.lodCount - 1) : 0;
+                long n = (m.lodCount > 1 ? m.GetLod(0, k).indexCount : m.GetIndexCount(0)) / 3, w = (m.lodCount > 1 ? m.GetLod(0, 0).indexCount : m.GetIndexCount(0)) / 3; all += n; full += w; l.Add((n, $"{m.name} {n / 1000}k of {w / 1000}k at {Mathf.Sqrt(r.bounds.SqrDistance(c.transform.position)):0} m, version {k} of {m.lodCount - 1}"));
+            }
+            l.Sort((a, b) => b.n.CompareTo(a.n)); Say($"heavy {all / 1000}k of {full / 1000}k in {l.Count} objects"); for (int i = 0; i < Mathf.Min(12, l.Count); i++) Say("  heavy " + l[i].s);
+        }
         IEnumerator Still(string model, string name)
         {
             var at = new Vector3(0, 900, 0); var o = Kit.Spawn(model, null, at, Quaternion.Euler(0, 24, 0), 1); var rs = o.GetComponentsInChildren<Renderer>(); var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); float size = b.extents.magnitude; var c = G.Cam.Cam; float far = c.farClipPlane; G.Env.Lab(9, false); G.Env.Lab(10, false);
@@ -42,6 +53,8 @@ namespace Bail
                 // for the film, all three run on while the next commands (film) go ahead: she keeps throwing; the camera travels; the sea falls
                 case "roll": return Now(() => rolling = StartCoroutine(Roll(x == "" ? -1 : int.Parse(x)))); case "dolly": return Now(() => StartCoroutine(Dolly(a))); case "sink": return Now(() => StartCoroutine(Sink(F(x), F(y))));
                 case "still": return Still(x, y);   // still <model> <name>: one model alone, high up in the game's own light, before black and before white; build/pails.py makes a cut-out of the two
+                case "detail": return Now(() => { Detail.Off = x == "off"; Detail.Tick(G.Cam.Cam, true); });   // coarser versions of far things on or off, see World/Detail
+                case "heavy": return Now(Heavy);
                 case "seen": return Now(Seen);   // what stands in front of the lens
                 case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
                 case "restart": return Again(false); case "wipe": return Again(true);

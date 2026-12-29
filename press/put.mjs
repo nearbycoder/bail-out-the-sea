@@ -23,7 +23,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(new 
   const [w, h, ...f] = slots[k], fit = k.startsWith('pail') ? `scale=${w}:${h}:force_original_aspect_ratio=decrease,format=rgba,pad=${w}:${h}:-1:-1:color=#00000000` : `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:(iw-ow)*${at[0]}:(ih-oh)*${at[1]}`, ff = (...q) => run('ffmpeg', ['-v', 'error', '-y', ...q], { stdio: 'inherit' });
   for (const x of f) {
     const o = `${R}/${x}`; fs.mkdirSync(path.dirname(o), { recursive: true });
-    if (x.endsWith('.mp4')) ff('-i', src, '-t', '4', '-an', '-vf', fit + ',fps=30', '-c:v', 'libx264', '-crf', '25', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o);
+    if (x.endsWith('.mp4')) ff('-i', src, '-t', '4', '-an', '-vf', fit + ',fps=24', '-c:v', 'libx264', '-crf', '31', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o);
     else if (x.includes('verb-')) ff('-ss', '1', '-i', src, '-frames:v', '1', '-vf', fit, '-q:v', '4', o);
     else ff('-i', src, '-frames:v', '1', '-vf', fit, ...(x.endsWith('.jpg') ? ['-q:v', w > 2000 ? '4' : '3'] : []), o);
     console.log(`${x}  ${w}x${h}  ${Math.round(fs.statSync(o).size / 1024)} KB`);
