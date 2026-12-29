@@ -195,8 +195,8 @@ namespace Bail
             {
                 ref var c = ref cells[k]; Vector3 lo = c.Lo, hi = c.Hi, mid = (lo + hi) * .5f, ext = (hi - lo) * .5f; float dmin = (Vector3.Max(Vector3.Max(lo - eye, eye - hi), Vector3.zero)).sqrMagnitude; if (dmin > ha) continue;
                 if (!Inside(mid, ext)) { if (hi.y < sea) continue; mid.y = 2 * sea - mid.y; if (!Inside(mid, ext)) continue; }   // not in the picture, nor in the picture's reflection in the sea
-                if (nn > 0 || dmin < fa) { nlo = Vector3.Min(nlo, lo); nhi = Vector3.Max(nhi, hi); } flo = Vector3.Min(flo, lo); fhi = Vector3.Max(fhi, hi);
-                for (int i = c.From, e = c.From + c.Count; i < e; i++) { ref var t = ref m[i]; float x = t.m03 - eye.x, y = t.m13 - eye.y, z = t.m23 - eye.z, d = x * x + y * y + z * z; if (d > ha) continue; if (d < fa) { nearBuf[nn++] = t; if (nn == Most) { Flush(near, nearBuf, ref nn, nlo, nhi); nlo = lo; nhi = hi; } } else { farBuf[nf++] = t; if (nf == Most) { Flush(far, farBuf, ref nf, flo, fhi); flo = lo; fhi = hi; } } }
+                if (nn > 0 || dmin < fa * 9) { nlo = Vector3.Min(nlo, lo); nhi = Vector3.Max(nhi, hi); } flo = Vector3.Min(flo, lo); fhi = Vector3.Max(fhi, hi);
+                for (int i = c.From, e = c.From + c.Count; i < e; i++) { ref var t = ref m[i]; float x = t.m03 - eye.x, y = t.m13 - eye.y, z = t.m23 - eye.z, d = x * x + y * y + z * z; if (d > ha) continue; float big = t.m00 * t.m00 + t.m10 * t.m10 + t.m20 * t.m20; if (d < fa * Mathf.Clamp(big, .2f, 9)) { nearBuf[nn++] = t; if (nn == Most) { Flush(near, nearBuf, ref nn, nlo, nhi); nlo = lo; nhi = hi; } } else { farBuf[nf++] = t; if (nf == Most) { Flush(far, farBuf, ref nf, flo, fhi); flo = lo; fhi = hi; } } }
             }
             Flush(near, nearBuf, ref nn, nlo, nhi); Flush(far, farBuf, ref nf, flo, fhi);
         }

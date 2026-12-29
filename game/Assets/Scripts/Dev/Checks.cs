@@ -29,6 +29,7 @@ namespace Bail
         {
             switch (a[0])
             {
+                case "seen": return Now(Seen);   // what stands in front of the lens
                 case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
                 case "restart": return Again(false); case "wipe": return Again(true);
                 case "spoil": return Now(() => Spoil(x)); case "gone": return Now(() => { var w = G.Sim.CatchUp(Saves.Now + F(x)); Saves.Pending = w; Say(w == null ? "gone: nothing" : $"gone {w.Seconds:0} credited {w.Credited:0} metres {w.Metres:0.0} coin {Fmt.Coin(w.Coin)} picks {string.Join(",", w.Picks)}"); });
