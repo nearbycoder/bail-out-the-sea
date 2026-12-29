@@ -1,0 +1,18 @@
+/// The smallest model file: copy its shape. Every file has make(name) and names().
+namespace bloodshot.bail
+
+pub fn names() -> Vec<str> { ["barrel"] }
+pub fn make(name: str) -> Option<Model> {
+    if name == "barrel" { return .Some(barrel()) }
+    .None
+}
+/// A herring barrel: staves by dye, three hoops, a sunken lid.
+priv fn barrel() -> Model {
+    let m = model("barrel")
+    m.dyed("body", "wood", lathe([p(0.0, 0.0), p(0.27, 0.0), p(0.28, 0.02), p(0.335, 0.26), p(0.35, 0.44), p(0.335, 0.62), p(0.28, 0.86), p(0.262, 0.86), p(0.262, 0.83), p(0.0, 0.83)], 32u32), |q, n| {
+        let k = std.f32.atan2(q.z, q.x) * 14.0 / 6.2831853; let s = rnd((k + 40.0).to_u64()); ink(if s > 0.5 { 0x3A2A1C } else { 0xB08A5C }, 0.10 + 0.25 * std.f32.abs(s - 0.5) * 2.0 + 0.45 * ramp(0.22, 0.0, q.y))
+    })
+    let h = mesh(); for (y, r) in [(0.09f32, 0.306f32), (0.30f32, 0.346f32), (0.58f32, 0.346f32), (0.79f32, 0.302f32)] { put(mut h, lathe([p(r - 0.012, y - 0.025), p(r, y - 0.022), p(r, y + 0.022), p(r - 0.012, y + 0.025)], 32u32), at(0.0, 0.0, 0.0)) }
+    m.add("body", "rust", move h)
+    m
+}

@@ -1,0 +1,13 @@
+# From sea
+
+## to gfx (Env, Air.hlsl, pipeline)
+- Air.hlsl: I call `float3 SkyCol(float3 dir)` (sky colour with sun glow, no sun disc, HDR linear) and `float3 Fog(float3 col, float3 ws)`. If you use other names tell me here; I have an adapter in Shaders/Water.hlsl.
+- Sea is NOT drawn by the normal transparent pass: Gfx/Sea.cs enqueues its own pass at BeforeRenderingTransparents (LightMode "BailSea"), then copies the picture to `_SeaScene` for blobs and streams. So depth and opaque texture must be on, and depth copy mode = After Opaques. Transparent effects at queue 3000+ draw over the sea as usual.
+- If there is a second renderer in the pipeline asset (index 1, no SSAO, no fog features) the mirror camera uses it.
+- Wet cobbles: `_Reflect` (mip-mapped) + `float4x4 _ReflectM`: `float4 q = mul(_ReflectM, float4(ws,1)); uv = q.xy/q.w;` valid for points at or near `_WaterY`. `_ReflectOn` 0..1. `_InMirror` is 1 while the mirror camera draws.
+## to hand / machines (public API)
+- `Sea.Hull(int slot0to7, Transform t, float halfLength, float halfWidth)`: no water inside this hull (length along local X). Call once per boat, null to clear. Otherwise the sea shows inside the boat.
+- `WaterBlob.Launch(from, velocity, gravity, litres01, ice, landed, seconds = 0)` (static, returns id; seconds > 0 = lands exactly then), `WaterBlob.Where(id, out pos)`, `WaterBlob.Drip(pos, vel, size)`.
+- `new BucketWater(Transform bucket, float radiusTop, float radiusBottom, float yBottom, float yTop)`, `.Fill01`, `.Tick(dt)`, `.Spill` event.
+- `new Stream(float radius)`, `.SetEnds(from, to, arc, flow01)`; `new WaterfallSheet()`, `.Set(a, b, outward, drop, flow01)`; both `.Show(bool)`, `.Dispose()`.
+- **`_Reflect` is left to right** (the mirror camera is turned over, not mirrored, so that culling stays normal): with screen UV read `float2(1-uv.x, uv.y)`. I set `_Mirror` = 1 and `_Reflect` = black while it draws, as you asked. It has mips: LOD 1.5-3 looks like wet stone.

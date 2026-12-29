@@ -1,0 +1,58 @@
+{
+ "pieces": [
+  {
+   "name": "rooftops",
+   "seconds": 51.42857142857143,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "streets",
+   "seconds": 48.0,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "harbour",
+   "seconds": 53.333333333333336,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "fleet",
+   "seconds": 49.65517006802721,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "trench",
+   "seconds": 52.17392290249433,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "tide",
+   "seconds": 49.65517006802721,
+   "stems": 2,
+   "once": false
+  },
+  {
+   "name": "heave",
+   "seconds": 24.0,
+   "stems": 3,
+   "once": false
+  },
+  {
+   "name": "credits",
+   "seconds": 87.0,
+   "stems": 1,
+   "once": true
+  },
+  {
+   "name": "title",
+   "seconds": 5.714285714285714,
+   "stems": 1,
+   "once": true
+  }
+ ]
+}

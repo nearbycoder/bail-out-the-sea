@@ -1,0 +1,123 @@
+/// Look at one model: reads build/models/<name>.bsm and shows it from four sides under a low warm sun on a neutral floor.
+/// Frames 0..3 are front three-quarter, back three-quarter, side and a close look. models/look.sh puts them on one sheet.
+namespace bloodshot.bail_look
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn mn(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+priv fn mx(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+
+@derive(Copy)
+priv struct Coat { pub rgb: u32 = 0xFF00FFu32, pub rough: f32 = 0.6, pub metal: f32 = 0.0, pub emit: f32 = 0.0, pub sss: f32 = 0.0 }
+priv struct Named { pub name: str, pub coat: Coat }
+
+priv fn hex(s: str) -> u32 { let n = 0u32; for c in std.bytes.of_str(s) { let d = c.to_u32(); let k = if d >= 97u32 { d - 87u32 } else if d >= 65u32 { d - 55u32 } else { d - 48u32 }; n = n * 16u32 + k }; n }
+priv fn num(s: str) -> f32 {
+    let whole = 0.0f32; let part = 0.0f32; let k = 0.1f32; let dot = false
+    for c in std.bytes.of_str(s) { if c == 46u8 { dot = true } else { let d = (c.to_u32() - 48u32).to_f32(); if dot { part += d * k; k *= 0.1 } else { whole = whole * 10.0 + d } } }
+    whole + part
+}
+priv fn coats(text: str) -> Vec<Named> {
+    let o: Vec<Named> = []
+    for line in text.split("\n") {
+        if line.starts_with("#") { continue }
+        let w: Vec<str> = []; for q in line.split(" ") { if q.trim().len() > 0 { w.push(q.trim().clone()) } }
+        if w.len() < 7 { continue }
+        o.push(Named { name: w[0].clone(), coat: Coat { rgb: hex(w[1]), rough: num(w[3]), metal: num(w[4]), emit: num(w[5]), sss: num(w[6]) } })
+    }
+    o
+}
+
+priv struct Reader { pub b: Vec<u8>, pub i: u64 = 0u64 }
+priv fn Reader.u(mut r: Reader) -> u32 { let x = std.bytes.load_u32_le(r.b.view_of(), r.i); r.i += 4; x }
+priv fn Reader.f(mut r: Reader) -> f32 { std.f32.from_bits(r.u()) }
+priv fn Reader.s(mut r: Reader) -> str { let n = r.u().to_u64(); let t = std.text.from_utf8_lossy(r.b.view_of()[r.i..(r.i + n)]).clone(); r.i += n; t }
+
+@derive(Copy)
+priv struct Piece { pub mesh: bloodshot.MeshId, pub coat: Coat }
+@derive(Copy)
+priv struct Shot { pub eye: bloodshot.V3, pub aim: bloodshot.V3 }
+pub struct Room {
+    priv pieces: Vec<Piece>
+    priv shots: Vec<Shot>
+    priv floor: bloodshot.MeshId
+    priv card: bloodshot.MeshId
+    priv place: bloodshot.Transform3D
+    priv spp: u32
+}
+priv fn lin(rgb: u32) -> bloodshot.V3 { bloodshot.V3.srgb(((rgb >> 16u32) & 255u32).to_u8(), ((rgb >> 8u32) & 255u32).to_u8(), (rgb & 255u32).to_u8()) }
+
+impl bloodshot.Painter for Room {
+    fn draw(r: Room, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("model", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let k = (sample.t_ns + 1000000u64) / 16666666u64; let shot = r.shots[if k < 4 { k } else { 3u64 }]
+            let lens = bloodshot.Camera3D.photograph(shot.eye, shot.aim, shot.aim.sub(shot.eye).length(), 0.024, 0.05, 0.0)
+            stage.scene3d.begin(lens, bloodshot.Trace3D {
+                spp: r.spp, bounces: 4u32, sample_key: .Some(7u64), denoise_passes: 4u32, coverage_filter: 0.62, exposure: 1.0
+                environment: bloodshot.v3(0.30, 0.36, 0.44), zenith: bloodshot.v3(0.42, 0.54, 0.72), firefly_limit: 6.0
+            })
+            for q in r.pieces {
+                let c = q.coat; let glow = lin(c.rgb).mul(c.emit * 5.0)
+                stage.scene3d.instance(q.mesh, r.place, bloodshot.Material3D {
+                    albedo: bloodshot.v3(1.0, 1.0, 1.0), roughness: mx(0.05, c.rough), metallic: c.metal, emission: glow, diffuse_transmission: if c.sss > 0.3 { c.sss * 0.45 } else { 0.0 }
+                })
+            }
+            stage.scene3d.instance(r.floor, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: bloodshot.v3(0.30, 0.29, 0.275), roughness: 0.85 })
+            stage.scene3d.directional(r.card, bloodshot.v3(-0.62, -0.72, -0.50), 1.6, bloodshot.v3(4.6, 3.75, 2.75))
+            stage.scene3d.area_light(r.card, bloodshot.v3(-4.5, 3.0, -3.0), bloodshot.v3(0.0, 0.6, 0.0), bloodshot.v3(0.0, 1.0, 0.0), 3.0, 3.0, bloodshot.v3(26.0, 34.0, 46.0))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.studio_neutral())
+        }
+    }
+}
+
+/// How far back the camera must stand along `d` for every point to be in the picture.
+priv fn stand(pts: [bloodshot.V3], aim: bloodshot.V3, d: bloodshot.V3) -> f32 {
+    let f = d.mul(-1.0).unit(); let r = f.cross(v(0.0, 1.0, 0.0)).unit(); let u = r.cross(f); let far = 0.05f32; let ty = 0.24f32; let tx = ty * 16.0 / 9.0
+    for q in pts { let c = q.sub(aim); far = mx(far, mx(std.f32.abs(c.dot(r)) / tx, std.f32.abs(c.dot(u)) / ty) - c.dot(f)) }
+    far * 1.06
+}
+
+priv fn film(path: str, table: str) -> bloodshot.Scene<Room> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { bloodshot.Error } {
+    let raw = try { std.sys.Fs.read(path)? } catch { e => fail bloodshot.err(bloodshot.ErrorKind.Io, "cannot read $path") }
+    let list = try { coats(std.text.from_utf8_lossy(std.sys.Fs.read(table)?.view_of())) } catch { e => fail bloodshot.err(bloodshot.ErrorKind.Io, "cannot read $table") }
+    let r = Reader { b: move raw }; let head = r.s(); if head != "BSM3" { fail bloodshot.err(bloodshot.ErrorKind.Io, "$path is not BSM3") }
+    let g = bloodshot.Geometry3D {}; let pieces: Vec<Piece> = []; let all: Vec<bloodshot.V3> = []
+    let np = r.u(); for i in 0..np { let _ = r.s(); r.i += 12 }
+    let parts = r.u(); let lo = v(1.0e9, 1.0e9, 1.0e9); let hi = v(-1.0e9, -1.0e9, -1.0e9); let tris = 0u32; let strange = ""
+    for i in 0..parts {
+        let _ = r.s(); let mat = r.s(); let coat = Coat {}; let known = false
+        for q in list { if q.name == mat { coat = q.coat; known = true } }
+        if !known { strange = "$strange $mat" }
+        let m = bloodshot.Mesh3D {}; let paint: Vec<bloodshot.Paint3D> = []; let n = r.u(); let base = lin(coat.rgb)
+        for k in 0..n {
+            let a = v(r.f(), r.f(), r.f()); let b = v(r.f(), r.f(), r.f()); let dye = r.u(); let t = (dye >> 24u32).to_f32() / 255.0
+            if std.f32.abs(a.x) + std.f32.abs(a.y) + std.f32.abs(a.z) < 1.0e6 { lo = v(mn(lo.x, a.x), mn(lo.y, a.y), mn(lo.z, a.z)); hi = v(mx(hi.x, a.x), mx(hi.y, a.y), mx(hi.z, a.z)) }
+            let l = b.length(); let c = base.mul(1.0 - t).add(lin(dye).mul(t))
+            m.positions.push(a); m.normals.push(if l > 0.0001 { b.mul(1.0 / l) } else { v(0.0, 1.0, 0.0) }); m.uvs.push(bloodshot.UV3D { u: 0.0, v: 0.0 }); all.push(a)
+            paint.push(bloodshot.Paint3D { tint: v(mn(1.0, c.x), mn(1.0, c.y), mn(1.0, c.z)), source: a })
+        }
+        let e = r.u(); for k in 0..e { m.indices.push(r.u()) }; tris += e / 3u32
+        if e < 3u32 { continue }
+        pieces.push(Piece { mesh: g.painted_mesh(move m, paint.view_of())?, coat })
+    }
+    // Everything is shown at the same size, so one set of lights serves a teacup and a cathedral. Deep foundations stay under the floor.
+    let foot = if lo.y < -2.0 && hi.y > 2.0 { 0.0f32 } else { lo.y }; let mid = v((lo.x + hi.x) * 0.5, foot, (lo.z + hi.z) * 0.5)
+    let k = 2.0 / mx(0.001, v(hi.x - lo.x, hi.y - foot, hi.z - lo.z).length()); let pts: Vec<bloodshot.V3> = []; let pick = 0u64
+    while pick < all.len() { let q = all[pick]; pts.push(v((q.x - mid.x) * k, mx(0.0, (q.y - foot) * k), (q.z - mid.z) * k)); pick += 1 + all.len() / 60000 }
+    let h = (hi.y - foot) * k; let aim = v(0.0, h * 0.5, 0.0); let shots: Vec<Shot> = []
+    for d in [v(0.62, 0.42, 1.0), v(-0.72, 0.5, -1.0), v(1.0, 0.16, 0.06)] { let u = d.unit(); shots.push(Shot { eye: aim.add(u.mul(stand(pts.view_of(), aim, u))), aim }) }
+    let near = v(-0.42, 0.30, 1.0).unit(); let spot = v(0.0, h * 0.68, (hi.z - lo.z) * k * 0.18); shots.push(Shot { eye: spot.add(near.mul(stand(pts.view_of(), aim, near) * 0.45)), aim: spot })
+    std.sys.Stdio.eprintln("info|${hi.x - lo.x}|${hi.y - lo.y}|${hi.z - lo.z}|$tris|$parts|$strange")
+    let spp = num(std.sys.Env.var("BAIL_SPP") ?? "24").to_u32()
+    let table3d = Room {
+        pieces: move pieces, shots: move shots, floor: g.add(bloodshot.Mesh3D.cyclorama(80.0, 40.0, -30.0, 10.0, 30.0)), card: g.add(bloodshot.Mesh3D.panel())
+        place: bloodshot.Transform3D { x: v(k, 0.0, 0.0), y: v(0.0, k, 0.0), z: v(0.0, 0.0, k), origin: v(-mid.x * k, -foot * k, -mid.z * k) }, spp
+    }
+    let seq = bloodshot.Seq.new(); let _ = seq.beat("Front"); seq.seek(bloodshot.ms(100))
+    bloodshot.Scene<Room> { title: "Look", duration_ns: bloodshot.ms(100), rig: move table3d, geometry: move g, spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: [] }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(film(std.sys.Env.var("BAIL_BSM") ?? "", std.sys.Env.var("BAIL_MATS") ?? "")?) } catch { e => { std.sys.Stdio.eprintln("look: ${e.detail}"); 1u8 } }
+    }
+}

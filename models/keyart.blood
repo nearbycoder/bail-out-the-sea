@@ -1,0 +1,134 @@
+/// Key art: the cover (frame 0, 2560x1440) and the icon (frame 1, square). Reads the finished models from build/models and path-traces them.
+/// models/keyart.sh builds it and writes build/keyart/cover.png and icon.png.
+namespace bloodshot.bail_keyart
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn mn(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+priv fn mx(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+
+@derive(Copy)
+priv struct Coat { pub rgb: u32 = 0xFF00FFu32, pub rough: f32 = 0.6, pub metal: f32 = 0.0, pub emit: f32 = 0.0, pub sss: f32 = 0.0 }
+priv struct Named { pub name: str, pub coat: Coat }
+
+priv fn hex(s: str) -> u32 { let n = 0u32; for c in std.bytes.of_str(s) { let d = c.to_u32(); let k = if d >= 97u32 { d - 87u32 } else if d >= 65u32 { d - 55u32 } else { d - 48u32 }; n = n * 16u32 + k }; n }
+priv fn num(s: str) -> f32 {
+    let whole = 0.0f32; let part = 0.0f32; let k = 0.1f32; let dot = false
+    for c in std.bytes.of_str(s) { if c == 46u8 { dot = true } else { let d = (c.to_u32() - 48u32).to_f32(); if dot { part += d * k; k *= 0.1 } else { whole = whole * 10.0 + d } } }
+    whole + part
+}
+priv fn coats(text: str) -> Vec<Named> {
+    let o: Vec<Named> = []
+    for line in text.split("\n") {
+        if line.starts_with("#") { continue }
+        let w: Vec<str> = []; for q in line.split(" ") { if q.trim().len() > 0 { w.push(q.trim().clone()) } }
+        if w.len() < 7 { continue }
+        o.push(Named { name: w[0].clone(), coat: Coat { rgb: hex(w[1]), rough: num(w[3]), metal: num(w[4]), emit: num(w[5]), sss: num(w[6]) } })
+    }
+    o
+}
+
+priv struct Reader { pub b: Vec<u8>, pub i: u64 = 0u64 }
+priv fn Reader.u(mut r: Reader) -> u32 { let x = std.bytes.load_u32_le(r.b.view_of(), r.i); r.i += 4; x }
+priv fn Reader.f(mut r: Reader) -> f32 { std.f32.from_bits(r.u()) }
+priv fn Reader.s(mut r: Reader) -> str { let n = r.u().to_u64(); let t = std.text.from_utf8_lossy(r.b.view_of()[r.i..(r.i + n)]).clone(); r.i += n; t }
+
+@derive(Copy)
+priv struct Piece { pub mesh: bloodshot.MeshId, pub coat: Coat, pub node: u32 }   // node: 0 body, 1 the right arm, 2 the left arm, 3 the head, 4 a vane
+priv struct Kind { pub name: str, pub pieces: Vec<Piece> = [], pub arm_r: bloodshot.V3, pub arm_l: bloodshot.V3, pub vane: bloodshot.V3 }
+priv struct Thing { pub kind: str, pub at: bloodshot.Transform3D, pub shot: u32, pub arm: f32 = 0.0, pub lift: f32 = 0.0 }
+pub struct Set {
+    priv kinds: Vec<Kind>
+    priv things: Vec<Thing>
+    priv sea: bloodshot.MeshId
+    priv pool: bloodshot.MeshId
+    priv card: bloodshot.MeshId
+    priv sky: bloodshot.Map3D
+    priv pail_at: bloodshot.V3
+    priv spp: u32
+}
+priv fn lin(rgb: u32) -> bloodshot.V3 { bloodshot.V3.srgb(((rgb >> 16u32) & 255u32).to_u8(), ((rgb >> 8u32) & 255u32).to_u8(), (rgb & 255u32).to_u8()) }
+/// Bigger by k, turned about +Y (degrees) and moved.
+priv fn put_at(k: f32, yaw: f32, p: bloodshot.V3) -> bloodshot.Transform3D { let t = bloodshot.transform_axis_angle(v(0.0, 1.0, 0.0), yaw * 0.017453292); bloodshot.Transform3D { x: t.x.mul(k), y: t.y.mul(k), z: t.z.mul(k), origin: p } }
+priv fn about(q: bloodshot.V3, axis: bloodshot.V3, deg: f32) -> bloodshot.Transform3D { let t = bloodshot.transform_axis_angle(axis, deg * 0.017453292); let r = q.sub(t.x.mul(q.x)).sub(t.y.mul(q.y)).sub(t.z.mul(q.z)); bloodshot.Transform3D { x: t.x, y: t.y, z: t.z, origin: r } }
+
+priv fn load(mut g: bloodshot.Geometry3D, dir: str, name: str, list: [Named]) -> Kind needs { std.sys.Fs, std.sys.Stdio } fails { bloodshot.Error } {
+    let k = Kind { name: name.clone(), arm_r: v(0.0, 0.0, 0.0), arm_l: v(0.0, 0.0, 0.0), vane: v(0.0, 0.0, 0.0) }; let path = "$dir/$name.bsm"
+    let raw = try { std.sys.Fs.read(path)? } catch { e => { std.sys.Stdio.eprintln("no $path yet"); return k } }
+    let r = Reader { b: move raw }; let _ = r.s(); let np = r.u(); for i in 0..np { let n = r.s(); let q = v(r.f(), r.f(), r.f()); if n == "armR" { k.arm_r = q }; if n == "armL" { k.arm_l = q }; if n == "vane" { k.vane = q } }
+    let parts = r.u()
+    for i in 0..parts {
+        let node = r.s(); let mat = r.s(); let coat = Coat {}; for q in 0..list.len { if list[q].name == mat { coat = list[q].coat } }
+        let m = bloodshot.Mesh3D {}; let paint: Vec<bloodshot.Paint3D> = []; let n = r.u(); let base = lin(coat.rgb)
+        for j in 0..n { let a = v(r.f(), r.f(), r.f()); let b = v(r.f(), r.f(), r.f()); let dye = r.u(); let t = (dye >> 24u32).to_f32() / 255.0; let l = b.length(); let c = base.mul(1.0 - t).add(lin(dye).mul(t))
+            m.positions.push(a); m.normals.push(if l > 0.0001 { b.mul(1.0 / l) } else { v(0.0, 1.0, 0.0) }); m.uvs.push(bloodshot.UV3D { u: 0.0, v: 0.0 }); paint.push(bloodshot.Paint3D { tint: v(mn(1.0, c.x), mn(1.0, c.y), mn(1.0, c.z)), source: a }) }
+        let e = r.u(); for j in 0..e { m.indices.push(r.u()) }; if e < 3u32 { continue }
+        k.pieces.push(Piece { mesh: g.painted_mesh(move m, paint.view_of())?, coat, node: if node == "armR" { 1u32 } else if node == "armL" { 2u32 } else if node == "head" { 3u32 } else { 0u32 } })
+    }
+    k
+}
+
+/// The height of the sea: long swell, chop on it, and small wind ripples that only the near water shows.
+priv fn wave(x: f32, z: f32, far: f32) -> f32 {
+    let h = 0.0f32
+    for (dx, dz, k, a, p) in [(0.50f32, 0.86f32, 0.21f32, 0.16f32, 0.3f32), (-0.34, 0.94, 0.34, 0.10, 1.7), (0.86, 0.50, 0.57, 0.060, 4.1), (-0.76, 0.65, 0.93, 0.036, 2.2), (0.20, 0.98, 1.60, 0.022, 0.9), (0.97, -0.22, 2.70, 0.012, 5.2), (-0.55, 0.83, 4.3, 0.0070, 3.3), (0.70, 0.71, 7.1, 0.0036, 1.1)] {
+        let q = (x * dx + z * dz) * k + p + 0.7 * std.f32.sin(x * 0.11 * k + z * 0.07 + p); let c = 1.0 - std.f32.abs(std.f32.sin(q * 0.5)); let fade = mn(1.0, 26.0 / (k * far + 0.01)); h += a * (c * c * 1.6 - 0.6) * mn(1.0, fade * fade)
+    }
+    h
+}
+/// A fan of water round the camera: fine near it, coarse out to the horizon.
+priv fn water(cx: f32, cz: f32, near: f32, end: f32, nr: u64, na: u64, a0: f32, a1: f32) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..(nr + 1) { let r = near * std.f32.pow(end / near, i.to_f32() / nr.to_f32()); for j in 0..(na + 1) { let a = a0 + (a1 - a0) * j.to_f32() / na.to_f32(); let x = cx + std.f32.sin(a) * r; let z = cz + std.f32.cos(a) * r; let e = mx(0.02, r * 0.004); let h = wave(x, z, r); let nx = h - wave(x + e, z, r); let nz = h - wave(x, z + e, r); m.positions.push(v(x, h - r * r / 9000000.0, z)); m.normals.push(v(nx, e, nz).unit()); m.uvs.push(bloodshot.UV3D { u: 0.0, v: 0.0 }) } }
+    let w = na + 1; for i in 0..nr { for j in 0..na { let a = (i * w + j).to_u32(); let b = ((i + 1) * w + j).to_u32(); m.indices.push(a); m.indices.push(b); m.indices.push(b + 1u32); m.indices.push(a); m.indices.push(b + 1u32); m.indices.push(a + 1u32) } }
+    m
+}
+
+impl bloodshot.Painter for Set {
+    fn draw(r: Set, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("art", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let icon = (sample.t_ns + 1000000u64) / 16666666u64 > 0; let shot = if icon { 1u32 } else { 0u32 }
+            let eye = if icon { v(0.06, 1.12, 3.5) } else { v(0.0, 2.35, 0.0) }; let aim = if icon { v(0.03, 1.16, 0.0) } else { v(0.0, 14.2, 60.0) }
+            let lens = bloodshot.Camera3D.photograph(eye, aim, if icon { 3.4 } else { 16.0 }, 0.024, if icon { 0.040 } else { 0.029 }, if icon { 0.0 } else { 0.0 })
+            stage.scene3d.begin(lens, bloodshot.Trace3D {
+                spp: r.spp, bounces: 4u32, sample_key: .Some(11u64), denoise_passes: 4u32, coverage_filter: 0.6, exposure: if icon { 1.25 } else { 1.35 }, firefly_limit: 6.0
+                hdri: bloodshot.Environment3D { image: r.sky, strength: 1.0 }
+                fog: bloodshot.Fog { density: if icon { 0.0 } else { 0.0008 }, height_falloff: 0.0016, start_m: 25.0, max_opacity: 0.62, color: v(0.78, 0.60, 0.50) }
+            })
+            for t in r.things { if t.shot != shot { continue }; for k in r.kinds { if k.name != t.kind { continue }
+                for q in k.pieces { let c = q.coat; let x = t.at; if q.node == 2u32 && t.arm != 0.0 { x = t.at.compose(about(k.arm_l, v(t.lift, 0.0, 1.0).unit(), t.arm)) }; if q.node == 1u32 && t.arm != 0.0 { x = t.at.compose(about(k.arm_r, v(0.3, 0.0, 1.0).unit(), -16.0)) }
+                    stage.scene3d.instance(q.mesh, x, bloodshot.Material3D { albedo: v(1.0, 1.0, 1.0), roughness: mx(0.08, c.rough), metallic: c.metal, emission: lin(c.rgb).mul(c.emit * 5.0), diffuse_transmission: if c.sss > 0.3 && k.name != "moon" { c.sss * 0.45 } else { 0.0 } }) } } }
+            if icon { stage.scene3d.instance(r.pool, bloodshot.Transform3D { origin: r.pail_at }, bloodshot.Material3D { albedo: v(0.010, 0.115, 0.125), roughness: 0.06 }) }
+            else { stage.scene3d.instance(r.sea, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v(0.006, 0.105, 0.112), roughness: 0.07 }) }
+            stage.scene3d.directional(r.card, if icon { v(-0.80, -0.42, -0.62) } else { v(-0.93, -0.21, 0.20) }, 1.2, v(7.6, 4.9, 2.7))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.studio_neutral())
+        }
+    }
+}
+
+priv fn film(dir: str, table: str) -> bloodshot.Scene<Set> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { bloodshot.Error } {
+    let list = try { coats(std.text.from_utf8_lossy(std.sys.Fs.read(table)?.view_of())) } catch { e => fail bloodshot.err(bloodshot.ErrorKind.Io, "cannot read $table") }
+    let g = bloodshot.Geometry3D {}; let kinds: Vec<Kind> = []; for n in ["moon", "link", "link_far", "hero", "boat", "oar", "wall_seg", "wall_house", "cathedral", "chimney_stack", "gull", "pail0", "buoy", "cathedral_far"] { kinds.push(load(mut g, dir, n, list.view_of())?) }
+    let th: Vec<Thing> = []
+    // the cover: the camera is at (0, 2.35, 0) looking out along +Z, the wall on the left, the sun off to the right
+    for i in 0..9 { th.push(Thing { kind: "wall_seg", at: put_at(1.0, 90.0, v(-9.5, 4.6, 1.0 + i.to_f32() * 10.0)), shot: 0u32 }) }
+    th.push(Thing { kind: "wall_house", at: put_at(1.0, 90.0, v(-9.6, 6.3, 37.0)), shot: 0u32 })
+    let hull = put_at(1.0, 28.0, v(-1.6, -0.02, 15.0)); th.push(Thing { kind: "boat", at: hull, shot: 0u32 }); th.push(Thing { kind: "hero", at: put_at(1.0, 150.0, v(-1.5, 0.16, 15.0)), shot: 0u32 })
+    th.push(Thing { kind: "cathedral", at: put_at(1.0, 205.0, v(15.5, -28.2, 42.0)), shot: 0u32 }); th.push(Thing { kind: "buoy", at: put_at(1.0, 20.0, v(3.0, -0.5, 36.0)), shot: 0u32 })
+    for (x, y, z, a) in [(3.2f32, 7.2f32, 24.0f32, 60.0f32), (6.4, 8.9, 31.0, 80.0), (-1.4, 9.6, 36.0, 40.0), (12.0, 6.1, 40.0, 95.0)] { th.push(Thing { kind: "gull", at: put_at(1.0, a, v(x, y, z)), shot: 0u32 }) }
+    // the chain, and what it is tied to
+    let mr = 88.0f32; let mc = v(72.0, 208.0, 430.0); th.push(Thing { kind: "moon", at: put_at(mr, 186.0, mc), shot: 0u32 }); let k = 2.15f32; let y = mc.y - 1.292 * mr - 4.70 * k; let i = 0u64; while y > -14.0 * k { th.push(Thing { kind: "link", at: put_at(k, if i % 2 == 0 { 100.0 } else { 10.0 }, v(mc.x, y, mc.z)), shot: 0u32 }); y -= 9.4 * k; i += 1 }
+    // the icon
+    th.push(Thing { kind: "hero", at: put_at(1.0, -8.0, v(-0.22, 0.0, 0.0)), shot: 1u32, arm: 140.0, lift: -0.06 }); th.push(Thing { kind: "moon", at: put_at(1.50, 12.0, v(0.20, 1.42, -3.4)), shot: 1u32 })
+    let pail = v(0.235, 1.555, 0.10); th.push(Thing { kind: "pail0", at: put_at(1.15, 20.0, pail), shot: 1u32 }); th.push(Thing { kind: "cathedral_far", at: put_at(0.0065, 200.0, v(pail.x - 0.01, pail.y - 0.315, pail.z)), shot: 1u32 })
+    let pool = bloodshot.Mesh3D {}; { let rows = 14u64; let cols = 48u64; for i in 0..(rows + 1) { let r = 0.186 * i.to_f32() / rows.to_f32(); for j in 0..(cols + 1) { let a = j.to_f32() * 6.28318 / cols.to_f32(); let x = std.f32.sin(a) * r; let z = std.f32.cos(a) * r; let h = 0.16 * wave(x * 26.0, z * 26.0, 1.0) + 0.05 * (1.0 - r * r / 0.0346); let e = 0.004f32; let hx = 0.16 * wave((x + e) * 26.0, z * 26.0, 1.0); let hz = 0.16 * wave(x * 26.0, (z + e) * 26.0, 1.0); let h0 = 0.16 * wave(x * 26.0, z * 26.0, 1.0); pool.positions.push(v(x, h - 0.215, z)); pool.normals.push(v(h0 - hx + 0.008 * x / 0.225 * 1.8, e, h0 - hz + 0.008 * z / 0.225 * 1.8).unit()); pool.uvs.push(bloodshot.UV3D { u: 0.0, v: 0.0 }) } }; let w = cols + 1; for i in 0..rows { for j in 0..cols { let a = (i * w + j).to_u32(); let b = ((i + 1) * w + j).to_u32(); pool.indices.push(a); pool.indices.push(b); pool.indices.push(b + 1u32); pool.indices.push(a); pool.indices.push(b + 1u32); pool.indices.push(a + 1u32) } } }
+    let o = bloodshot.PhysicalSkyOptions.golden_hour(); o.sun_dir = .Some(v(0.95, 0.15, -0.10)); o.exposure = 1.0; o.dust_density = 1.8; o.ground_albedo = v(0.04, 0.12, 0.13); let sky = bloodshot.bake_physical_sky(1024u32, 512u32, o); let map = sky.upload_env_hdr(mut g)?
+    let spp = num(std.sys.Env.var("BAIL_SPP") ?? "24").to_u32()
+    let set = Set { kinds: move kinds, things: move th, sea: g.add(water(0.0, 0.0, 2.2, 9000.0, 420u64, 460u64, -0.95, 0.95)), pool: g.add(move pool), card: g.add(bloodshot.Mesh3D.panel()), sky: map, pail_at: pail, spp }
+    let seq = bloodshot.Seq.new(); let _ = seq.beat("Cover"); seq.seek(bloodshot.ms(100))
+    bloodshot.Scene<Set> { title: "Bail Out the Sea", duration_ns: bloodshot.ms(100), rig: move set, geometry: move g, spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: [] }
+}
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(film(std.sys.Env.var("BAIL_DIR") ?? "", std.sys.Env.var("BAIL_MATS") ?? "")?) } catch { e => { std.sys.Stdio.eprintln("keyart: ${e.detail}"); 1u8 } }
+    }
+}

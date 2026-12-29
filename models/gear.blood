@@ -1,0 +1,632 @@
+/// The people of Lower Pell, the clerk, the cat, the gull and the boat. Everybody is one skeleton of a storybook person:
+/// a coat, an arm, two legs and a head, sculpted as distance fields. A `Who` says how much of each thing there is.
+/// Model space throughout: a pivot is where that node turns, in the same metres. armL is at +X (the person's own left, they face +Z).
+namespace bloodshot.bail
+
+pub fn names() -> Vec<str> { ["hero", "folk_a", "folk_b", "folk_c", "folk_d", "folk_e", "folk_a_far", "folk_b_far", "folk_c_far", "folk_d_far", "folk_e_far", "pell", "cat", "gull", "boat", "oar"] }
+pub fn make(name: str) -> Option<Model> {
+    if name == "hero" { return .Some(hero()) }
+    if name == "folk_a" { return .Some(folk(FOLK_A, false)) }
+    if name == "folk_b" { return .Some(folk(FOLK_B, false)) }
+    if name == "folk_c" { return .Some(folk(FOLK_C, false)) }
+    if name == "folk_d" { return .Some(folk(FOLK_D, false)) }
+    if name == "folk_e" { return .Some(folk(FOLK_E, false)) }
+    if name == "folk_a_far" { return .Some(folk(FOLK_A, true)) }
+    if name == "folk_b_far" { return .Some(folk(FOLK_B, true)) }
+    if name == "folk_c_far" { return .Some(folk(FOLK_C, true)) }
+    if name == "folk_d_far" { return .Some(folk(FOLK_D, true)) }
+    if name == "folk_e_far" { return .Some(folk(FOLK_E, true)) }
+    if name == "pell" { return .Some(folk(PELL, false)) }
+    if name == "cat" { return .Some(cat()) }
+    if name == "gull" { return .Some(gull()) }
+    if name == "boat" { return .Some(boat()) }
+    if name == "oar" { return .Some(oar()) }
+    .None
+}
+
+// ------------------------------------------------------------------ who they are
+/// sh, sw: where the arm hangs. hem, hr: how low and how wide the coat. cr: chest. neck: where the head sits, hs: how big it is. al, sl: arm length and sleeve. bt: boot tops.
+@derive(Copy)
+pub struct Who { pub id: u32, pub sh: f32, pub sw: f32, pub hem: f32, pub hr: f32, pub cr: f32, pub belly: f32, pub neck: f32, pub hs: f32, pub al: f32, pub sl: f32, pub bt: f32, pub jowl: f32, pub nose: f32 }
+priv const HERO: Who   = Who { id: 0u32, sh: 1.075, sw: 0.176, hem: 0.400, hr: 0.262, cr: 0.168, belly: 0.10, neck: 1.150, hs: 1.02, al: 0.430, sl: 0.0720, bt: 0.300, jowl: 0.25, nose: 0.75 }
+priv const FOLK_A: Who = Who { id: 1u32, sh: 1.240, sw: 0.214, hem: 0.560, hr: 0.268, cr: 0.212, belly: 0.75, neck: 1.330, hs: 1.06, al: 0.520, sl: 0.0800, bt: 0.340, jowl: 0.95, nose: 1.25 }
+priv const FOLK_B: Who = Who { id: 2u32, sh: 1.130, sw: 0.186, hem: 0.330, hr: 0.310, cr: 0.186, belly: 0.55, neck: 1.210, hs: 1.03, al: 0.480, sl: 0.0750, bt: 0.260, jowl: 0.70, nose: 0.80 }
+priv const FOLK_C: Who = Who { id: 3u32, sh: 0.730, sw: 0.138, hem: 0.300, hr: 0.222, cr: 0.134, belly: 0.10, neck: 0.785, hs: 0.95, al: 0.320, sl: 0.0590, bt: 0.215, jowl: 0.10, nose: 0.50 }
+priv const FOLK_D: Who = Who { id: 4u32, sh: 1.150, sw: 0.180, hem: 0.400, hr: 0.236, cr: 0.180, belly: 0.30, neck: 1.225, hs: 1.04, al: 0.520, sl: 0.0700, bt: 0.250, jowl: 0.35, nose: 1.45 }
+priv const FOLK_E: Who = Who { id: 5u32, sh: 1.180, sw: 0.224, hem: 0.560, hr: 0.268, cr: 0.226, belly: 1.00, neck: 1.265, hs: 1.06, al: 0.490, sl: 0.0780, bt: 0.120, jowl: 1.00, nose: 1.00 }
+priv const PELL: Who   = Who { id: 6u32, sh: 1.295, sw: 0.160, hem: 0.560, hr: 0.200, cr: 0.146, belly: 0.00, neck: 1.390, hs: 0.93, al: 0.600, sl: 0.0560, bt: 0.090, jowl: 0.05, nose: 1.50 }
+
+@derive(Copy)
+pub enum Bit { Coat, Scarf, Tail, Apron, Legs, Boots, Sleeve, Mitt, Hand, Head, Mass, Souwester, Peaked, Kerchief, Bobble, FlatCap, Toque, Bowler, Beard, Tash, CatBody, CatHead, CatTail, GullBody }
+@derive(Copy)
+pub struct Clay { pub k: Bit, pub w: Who, pub s: f32 }
+
+priv fn ab(x: f32) -> f32 { std.f32.abs(x) }
+priv fn at2(y: f32, x: f32) -> f32 { std.f32.atan2(y, x) }
+priv fn side(q: bloodshot.V3) -> bloodshot.V3 { v(ab(q.x), q.y, q.z) }
+/// Something laid on top of a surface d: this thick, where the mask is below zero.
+priv fn over(d: f32, layer: f32, thick: f32, mask: f32) -> f32 { un(d, cut(layer - thick, mask, 0.003), 0.003) }
+
+// ------------------------------------------------------------------ the coat
+priv fn coat0(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let t = mx(0.0, mn(1.0, (q.y - w.hem) / (w.sh - w.hem))); let k = ramp(-0.15, 1.05, t)
+    let rx = w.hr + (w.cr - w.hr) * k; let zc = 0.050 * w.belly * ramp(0.05, 0.45, t) * ramp(1.05, 0.5, t); let rz = rx * (0.80 + 0.06 * w.belly) + 0.050 * w.belly * ramp(0.0, 0.40, t) * ramp(1.0, 0.45, t)
+    let a = at2(q.x, q.z); let low = 1.0 - ramp(0.0, 0.75, t)
+    let flute = 0.0105 * low * sn(a * 7.0 + 0.7 * sn(q.y * 7.0) + (if q.z < 0.0 { 0.9 } else { 0.2 })) + 0.0040 * low * sn(a * 13.0 + q.y * 5.0)
+    let crease = 0.0030 * sn(q.y * 31.0 + 5.0 * m.x + 2.4 * sn(a * 2.0 + q.y * 6.0)) * cs(a * 3.0 + q.y * 11.0)
+    let d = (v(q.x / rx, 0.0, (q.z - zc) / rz).length() - 1.0) * rz * 0.94 + flute * 0.85 + crease
+    d = cut(d, q.y - w.sh - 0.010, 0.11)
+    d = un(d, cap(m, v(0.020, w.sh + 0.028, -0.012), v(w.sw - 0.018, w.sh - 0.010, -0.008), w.sl * 1.02, w.sl * 0.98), 0.075)
+    un(d, cap(q, v(0.0, w.sh, -0.008), v(0.0, w.neck + 0.010, 0.0), 0.085 * w.hs, 0.070 * w.hs), 0.045)
+}
+priv fn coat(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let c = coat0(q, w); let d = c; let a = at2(q.x, q.z); let oil = w.id == 0u32 || w.id == 1u32 || w.id == 2u32 || w.id == 3u32
+    let hem = w.hem + 0.006 * sn(a * 7.0 + 1.0)
+    d = un(d, mx(c - 0.0045, q.y - hem - 0.026), 0.003)
+    // the storm flap over the shoulders
+    if oil { d = over(d, c, 0.0095, -(q.y - (w.sh - 0.115 * (w.sh - w.hem) / 0.675 - 0.050 * cs(a * 2.0) * (if q.z < 0.0 { 1.0 } else { 0.5 }) - 0.022))) }
+    // the front that buttons over
+    d = over(d, c, 0.0090, mx(ab(q.x - 0.012) - 0.036, mx(-q.z, q.y - w.sh + 0.02)))
+    // pockets with flaps
+    if w.id != 5u32 {
+        let py = w.hem + 0.31 * (w.sh - w.hem); let px = w.hr * 0.60; let ps = 0.052 * w.hr / 0.262
+        d = over(d, c, 0.0080, mx(mx(ab(m.x - px) - ps, ab(q.y - py) - ps * 1.05), -q.z))
+        d = over(d, c, 0.0145, mx(mx(ab(m.x - px) - ps * 1.10, ab(q.y - py - ps * 0.85) - ps * 0.36 - 0.010 * (1.0 - mn(1.0, ab(m.x - px) / ps))), -q.z))
+    }
+    // half a belt at the back, and the vent under it
+    if w.id != 5u32 {
+        let by = w.hem + 0.47 * (w.sh - w.hem); d = over(d, c, 0.0085, mx(ab(q.y - by - 0.015 * m.x) - 0.021, mx(q.z + 0.03, m.x - 0.118)))
+        d = cut(d, -mx(ab(q.x + 0.004 * sn(q.y * 20.0)) - 0.0032 - 0.05 * mx(0.0, w.hem + 0.13 - q.y), mx(q.z, mx(q.y - by + 0.10, -(c + 0.022)))), 0.006)
+    }
+    // a patch: she did it herself
+    if w.id == 0u32 { d = over(d, c, 0.0045, mx(rbox(v(q.x * 0.97 + (q.y - 0.60) * 0.2, q.y - (q.x + 0.12) * 0.2, 0.0), v(-0.122, 0.600, 0.0), v(0.036, 0.033, 1.0), 0.008), q.z)) }
+    // the collar
+    let r = v(q.x, 0.0, (q.z + 0.002) * 0.98).length(); let cy = w.neck - 0.012 + 0.10 * (-q.z) ; let cr = 0.092 * w.hs + 0.30 * mx(0.0, q.y - cy)
+    if w.id != 6u32 && w.id != 5u32 { d = un(d, mx(ab(r - cr) - 0.0065, mx(ab(q.y - cy) - 0.036, 0.022 - v(q.x, 0.0, mn(0.0, q.z - 0.06) * 0.3).length())), 0.010) }
+    else { d = un(d, mx(ab(r - cr + 0.006) - 0.0055, ab(q.y - cy + (if w.id == 6u32 { 0.016 } else { -0.004 })) - (if w.id == 6u32 { 0.020 } else { 0.030 })), 0.008); if w.id == 6u32 { let y = (w.sh - q.y) / 0.36; let lap = mx(mx(m.x - 0.105 * (1.0 - y) - 0.012, 0.004 + 0.022 * (1.0 - y) - m.x), mx(-y - 0.05, mx(y - 1.0, -q.z))); d = over(d, c, 0.0120, lap) } }
+    d = cut(d, -(q.y - hem), 0.004)
+    cut(d, -mx(c + 0.013, q.y - w.hem - 0.11), 0.004)
+}
+/// A knitted scarf: twice round, one end thrown over the back.
+priv fn scarf(q: bloodshot.V3, w: Who, c: f32) -> f32 {
+    let y0 = w.neck + 0.004; let kn = 0.0020 * sn(at2(q.x, q.z) * 42.0 + q.y * 150.0) * cs(q.y * 210.0)
+    let ring = 9.0f32
+    for i in 0..2 { let k = i.to_f32(); let tilt = if i == 0 { 0.16f32 } else { -0.12f32 }; let y = q.y - (y0 + 0.030 * k) + tilt * q.z + 0.06 * tilt * q.x; let r = v(q.x, 0.0, q.z * 1.02 - 0.002).length() - (0.106 - 0.008 * k) * w.hs; ring = un(ring, (v(r * 1.18, y * 0.92, 0.0).length() - 0.0275) * 0.92, 0.008) }
+    ring = un(ring, ell(q, v(0.052, y0 - 0.004, 0.112), v(0.034, 0.036, 0.030)), 0.014)
+    ring + kn
+}
+priv fn tail(q: bloodshot.V3, w: Who) -> f32 {
+    let c = coat0(q, w); let kn = 0.0018 * sn(q.x * 230.0) * sn(q.y * 230.0); let y0 = w.neck
+    let bx = 0.070 + 0.028 * sn((y0 - q.y) * 7.0); let b = mx(ab(c - 0.0205 - 0.012 * ramp(y0 - 0.24, y0 - 0.38, q.y)) - 0.0085, mx(ab(q.x - bx) - 0.041, mx(q.y - y0 + 0.012, -(q.y - y0 + 0.385)))); b = mx(b, q.z - 0.01)
+    let fx = 0.066 - 0.02 * (y0 - q.y); let f = mx(ab(c - 0.0230) - 0.0085, mx(ab(q.x - fx) - 0.039, mx(q.y - y0 + 0.012, -(q.y - y0 + 0.265)))); f = mx(f, -q.z)
+    // over the shoulder
+    mn(b, f) - 0.004 + kn
+}
+priv fn apron(q: bloodshot.V3, w: Who) -> f32 {
+    let c = coat0(q, w); let m = side(q); let top = w.sh - 0.05
+    let bib = mx(m.x - 0.115 - 0.25 * mx(0.0, w.hem + 0.44 * (w.sh - w.hem) - q.y + 0.10) * 1.5, q.y - top); let skirt = mx(q.y - w.hem - 0.40 * (w.sh - w.hem), -(q.z + 0.05)); let mask = mn(mx(bib, -q.z), skirt)
+    let low = -(q.y - w.hem + 0.09 + 0.008 * sn(at2(q.x, q.z) * 9.0)); let c2 = if q.y < w.hem { coat0(v(q.x, w.hem, q.z), w) } else { c }
+    let d = cut(cut(ab(c2 - 0.0105) - 0.0048, mask, 0.004), low, 0.003)
+    let by = w.hem + 0.40 * (w.sh - w.hem); d = un(d, cut(ab(c - 0.012) - 0.007, ab(q.y - by) - 0.017, 0.003), 0.003)
+    // the straps, and the bow behind
+    d = un(d, mx(ab(c - 0.009) - 0.005, mx(ab(m.x - 0.085 - (if q.z < 0.0 { 0.0 } else { 0.10 * mx(0.0, q.y - top) })) - 0.014, -(q.y - (if q.z < 0.0 { by } else { top - 0.02 })))), 0.002)
+    if q.z < 0.0 { d = un(d, cap(m, v(0.0, by, -w.cr * 1.05), v(0.062, by + 0.016, -w.cr * 1.02), 0.012, 0.024), 0.008); d = un(d, cap(m, v(0.006, by, -w.cr * 1.08), v(0.044, by - 0.14, -w.cr * 1.16), 0.010, 0.014), 0.006) }
+    d
+}
+// ------------------------------------------------------------------ legs, boots, arms
+priv fn legx(w: Who) -> f32 { w.hr * 0.345 }
+priv fn legs(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let lx = legx(w); let top = w.hem + 0.10; let bot = w.bt - 0.025; let wide = if w.bt < 0.2 { 0.064f32 } else { 0.074f32 }; let g = w.hr / 0.262
+    let fold = 0.0050 * sn(q.y * 58.0 + q.x * 18.0 + 2.2 * sn(q.z * 22.0)) * ramp(bot + 0.22, bot, q.y) + 0.002 * sn(q.y * 24.0 + q.z * 30.0)
+    let d = cap(m, v(lx * 0.92, top, 0.0), v(lx * 1.02, bot, -0.006), 0.092 * g, wide * g + 0.004) + fold
+    if w.bt >= 0.2 { d = un(d, ell(m, v(lx * 1.02, w.bt + 0.022, -0.006), v(0.088, 0.030, 0.088)), 0.020) } else { d = un(d, mx(cap(m, v(lx, bot + 0.1, 0.0), v(lx, bot, 0.0), wide * g + 0.008, wide * g + 0.009), ab(q.y - bot - 0.004) - 0.018), 0.002) }
+    cut(cut(d, -(q.y - bot + 0.02), 0.004), q.y - top, 0.02)
+}
+priv fn boots(q0: bloodshot.V3, w: Who) -> f32 {
+    let m0 = side(q0); let lx = legx(w) * 1.03; let k = if w.id == 3u32 { 0.80f32 } else if w.id == 6u32 { 1.02f32 } else { 1.0f32 }; let e = m0.sub(v(lx, 0.0, -0.006)); let q = v(e.x * 0.985 - e.z * 0.17, e.y, e.x * 0.17 + e.z * 0.985).mul(1.0 / k); let bt = w.bt / k
+    let big = w.bt >= 0.2; let sag = if big { 0.0035 * sn(q.y * 74.0 + q.z * 26.0 + 1.5 * sn(q.x * 30.0)) * ramp(0.20, 0.10, q.y) } else { 0.0 }
+    let r = if big { 0.0700f32 } else { 0.0500f32 }
+    let d = cap(q, v(0.0, bt, 0.0), v(0.0, 0.085, 0.000), r + (if big { 0.010 } else { 0.0 }), r - 0.006)
+    d = un(d, ell(q, v(0.0, 0.066, -0.012), v(0.061, 0.066, 0.074)), 0.03)
+    d = un(d, cap(q, v(0.0, 0.100, 0.020), v(0.002, 0.060, 0.125), 0.052, 0.049), 0.045)
+    d = un(d, ell(q, v(0.004, 0.052, 0.128), v(0.066, 0.050, 0.074)), 0.030) + sag
+    d = cut(d, -(q.y - 0.024), 0.006)
+    // welt, sole and heel
+    let foot = mn(v(q.x * 0.98, 0.0, mx(0.0, ab(q.z - 0.060) - 0.085)).length() - 0.070 + 0.010 * ramp(0.10, 0.0, q.z), 9.0)
+    let sole = mx(foot, ab(q.y - 0.019) - 0.0175 + (if q.z > 0.010 && q.z < 0.055 { 0.002 } else { 0.0 })); sole = cut(sole, -mx(0.012 - q.y + 0.0, mx(q.y - 0.010, ab(q.z - 0.034) - 0.022)), 0.003)
+    d = un(d, sole - 0.002, 0.003)
+    if big {
+        d = un(cut(d, q.y - bt, 0.004), mx(v(v(q.x, 0.0, q.z).length() - r - 0.011, q.y - bt + 0.010, 0.0).length() - 0.0105, -9.0), 0.003)
+        d = un(d, mx(d - 0.0035, ab(q.y - bt + 0.045) - 0.004), 0.002)
+        d = cut(d, -(cap(q, v(0.0, bt + 0.05, 0.0), v(0.0, bt - 0.04, 0.0), r + 0.001, r - 0.004)), 0.003)
+        d = mn(d, mx(rbox(q, v(0.0, bt - 0.012, -r - 0.018), v(0.012, 0.034, 0.006), 0.004), -9.0))
+    } else { d = cut(d, q.y - bt - 0.03, 0.004) }
+    d * k
+}
+priv fn elbow(w: Who) -> bloodshot.V3 { v(0.052 * w.al / 0.43, -0.50 * w.al, -0.012) }
+priv fn wrist(w: Who) -> bloodshot.V3 { v(0.068 * w.al / 0.43, -w.al + 0.02, 0.050) }
+/// Hangs from its own shoulder at the origin; q.x is outwards.
+priv fn sleeve(q: bloodshot.V3, w: Who) -> f32 {
+    let e = elbow(w); let h = wrist(w); let r = w.sl; let dir = h.sub(e).unit(); let along0 = q.sub(h).dot(dir)
+    let fold = (0.0048 * sn(q.y * 62.0 + q.z * 34.0 + 1.8 * sn(q.x * 28.0)) * ramp(0.11, 0.02, ab(q.y - e.y)) + 0.0028 * sn(q.y * 37.0 - q.z * 22.0 + 1.2 * sn(q.x * 31.0)) * ramp(-0.03, -0.09, q.y)) * r / 0.072
+    let d = un(cap(q, v(-0.004, -0.006, 0.0), e, r * 1.00, r * 0.90), cap(q, e, h.add(dir.mul(0.02)), r * 0.90, r * 0.86), 0.020) + fold
+    let c = d; d = cut(d, along0, 0.003)
+    if w.id != 5u32 { d = un(d, cut(cut(c - 0.0068, along0 - 0.002, 0.003), -(along0 + 0.046), 0.003), 0.003) } else { d = un(d, v(v(q.sub(h).sub(dir.mul(along0)).length() - r * 0.86, 0.0, 0.0).length(), along0 + 0.012, 0.0).length() - 0.013, 0.010) }
+    // a strap round the cuff
+    if w.id == 0u32 { d = un(d, mx(c - 0.0105, ab(along0 + 0.026) - 0.0075), 0.002) }
+    cut(d, -mx(c + 0.012, -(along0 + 0.05)), 0.003)
+}
+priv fn mitt(q0: bloodshot.V3, w: Who) -> f32 {
+    let k = w.sl / 0.072; let h = wrist(w); let q = q0.sub(h).mul(1.0 / k); let kn = 0.0014 * sn(q.y * 260.0) * sn(q.z * 210.0 + q.x * 210.0)
+    let a = at2(q.x, q.z); let r = v(q.x, 0.0, q.z).length()
+    let cuff = mx(r - 0.0480 - 0.0028 * sn(a * 22.0), ab(q.y + 0.006) - 0.036)
+    let d = ell(q, v(0.004, -0.085, 0.010), v(0.036, 0.062, 0.049)); d = un(d, cap(q, v(0.002, -0.105, 0.014), v(-0.020, -0.142, 0.018), 0.033, 0.030), 0.030)
+    d = un(d, cap(q, v(-0.002, -0.058, 0.040), v(-0.018, -0.102, 0.068), 0.0205, 0.0185), 0.014)
+    d = cut(d, -(cap(q, v(-0.030, -0.078, 0.052), v(-0.020, -0.125, 0.046), 0.004, 0.005)), 0.012)
+    (un(d, cuff, 0.012) + kn) * k
+}
+/// A bare hand with the fingers half closed: palm in, thumb forward.
+priv fn hand(q0: bloodshot.V3, w: Who) -> f32 {
+    let k = 1.16 * w.sl / 0.072; if w.id == 6u32 { k = 1.10 }; let h = wrist(w); let q = q0.sub(h.add(v(0.0, -0.028, 0.006))).mul(1.0 / k)
+    let d = rbox(q, v(0.0, -0.050, 0.0), v(0.021, 0.044, 0.044), 0.019)
+    d = un(d, ell(q, v(-0.012, -0.048, 0.030), v(0.020, 0.036, 0.021)), 0.016)
+    for i in 0..4 {
+        let z = -0.0345 + 0.0230 * i.to_f32(); let s = if i == 0 { 0.86f32 } else if i == 2 { 1.05f32 } else { 1.0f32 }; let r = if i == 0 { 0.0112f32 } else { 0.0128f32 }
+        let b = v(-0.012, -0.090 - 0.034 * s, z * 1.06); let c = v(-0.036, -0.090 - 0.046 * s, z * 1.04); let f = un(cap(q, v(0.001, -0.086, z), b, r, r * 0.96), cap(q, b, c, r * 0.96, r * 0.84), 0.006); d = un(d, f, 0.007)
+        d = un(d, q.sub(v(0.0125, -0.089, z)).length() - 0.0098, 0.012)
+    }
+    d = un(d, un(cap(q, v(-0.002, -0.022, 0.032), v(-0.022, -0.062, 0.060), 0.0180, 0.0145), cap(q, v(-0.022, -0.062, 0.060), v(-0.036, -0.092, 0.060), 0.0145, 0.0118), 0.006), 0.014)
+    un(d, cap(q, v(0.0, 0.045, 0.0), v(0.0, -0.022, 0.0), 0.0310, 0.0300), 0.022) * k
+}
+
+// ------------------------------------------------------------------ the head, about its own neck (0,0,0)
+priv const EX: f32 = 0.0470
+priv const EY: f32 = 0.1400
+priv const EZ: f32 = 0.0960
+priv const ER: f32 = 0.0270
+priv fn skull(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let j = w.jowl; let n = w.nose; let old = if w.id == 4u32 || w.id == 6u32 { 1.0f32 } else { 0.0f32 }
+    let d = ell(q, v(0.0, 0.172, -0.008), v(0.122 - 0.008 * old, 0.128, 0.126))
+    d = un(d, ell(q, v(0.0, 0.104, 0.020), v(0.090 + 0.012 * j - 0.010 * old, 0.082, 0.090)), 0.050)
+    d = un(d, ell(m, v(0.056 - 0.006 * old, 0.098, 0.072), v(0.038 + 0.004 * j, 0.034, 0.034)), 0.030)
+    d = un(d, ell(q, v(0.0, 0.040 - 0.006 * old, 0.066 + 0.008 * old), v(0.036 + 0.014 * j, 0.024, 0.030)), 0.032)
+    if j > 0.6 { d = un(d, ell(q, v(0.0, 0.018, 0.040), v(0.070, 0.026, 0.052)), 0.024) }
+    d = un(d, cap(m, v(0.012, 0.1830, 0.1160), v(0.066, 0.1810, 0.0960), 0.0070 + 0.002 * n, 0.0060), 0.022)
+    d = cut(d, -(m.sub(v(EX, EY, 0.138)).length() - 0.0300), 0.016)
+    // lids: a thick skin over the ball, cut to the shape of the opening
+    let c = m.sub(v(EX, EY, EZ)); let ball = c.length(); let det = if w.id == 0u32 { 0.10f32 } else if w.id == 6u32 { -0.10f32 } else { 0.0f32 }
+    let up = (if w.id == 0u32 { 0.0078 } else if w.id == 3u32 { 0.0118 } else { 0.0092 }) - det * 0.6 * (EX - m.x) * 1.0 - 9.0 * (c.x + 0.002) * (c.x + 0.002) - 0.004 * old - det * 0.02; let lo = -0.0150 + 9.0 * c.x * c.x + (if w.id == 4u32 { 0.003 } else { 0.0 })
+    let lid = mx(ball - ER - 0.0052, mn(-(c.y - up), c.y - lo)); lid = mx(ball - ER - 0.0052, -mn(c.y - lo, up - c.y))
+    d = un(d, lid, 0.005); d = cut(d, -(ball - ER + 0.0010), 0.0010)
+    d = un(d, cap(m, v(0.026, EY - 0.0240, 0.1140), v(0.062, EY - 0.0225, 0.1030), 0.0050, 0.0042), 0.008)
+    // nose
+    d = un(d, cap(q, v(0.0, 0.158, 0.1180), v(0.0, 0.114, 0.1240 + 0.018 * n), 0.0105, 0.0110 + 0.0040 * n), 0.014)
+    d = un(d, q.sub(v(0.0, 0.1090 - 0.004 * old, 0.1260 + 0.020 * n)).length() - (0.0135 + 0.0070 * n), 0.010)
+    d = un(d, m.sub(v(0.0130 + 0.0050 * n, 0.1055, 0.1220 + 0.010 * n)).length() - (0.0090 + 0.0034 * n), 0.008)
+    d = cut(d, -ell(m, v(0.0090 + 0.002 * n, 0.0935 - 0.003 * n, 0.1240 + 0.012 * n), v(0.0048, 0.0060, 0.0070)), 0.003)
+    // ears
+    let e = m.sub(v(0.1190 - 0.006 * old, 0.128, -0.006)); let f = v(e.x * 0.92 - e.z * 0.38, e.y, e.x * 0.38 + e.z * 0.92)
+    let ear = ell(f, v(0.006, 0.0, -0.004), v(0.0140, 0.0370, 0.0255)); ear = cut(ear, -ell(f, v(0.0170, 0.004, 0.0015), v(0.0100, 0.0250, 0.0145)), 0.005); d = un(d, ear, 0.008)
+    // mouth: a line with lips either side; the corners go up a little, or down
+    let curve = if w.id == 0u32 { 1.5f32 } else if w.id == 6u32 { -4.0f32 } else if w.id == 3u32 { 9.0f32 } else { 6.0f32 }; let mw = if w.id == 3u32 || w.id == 0u32 { 0.0300f32 } else { 0.036f32 }
+    let y = q.y - 0.0640 - curve * q.x * q.x - (if w.id == 0u32 { 0.05 * q.x } else { 0.0 })
+    let near = ab(q.z - 0.098) - 0.05; let face = d
+    d = un(d, mx(mx(face - 0.0050, ab(y + 0.0080) - 0.0060), mx(m.x - mw * 0.72, near)), 0.008); d = un(d, mx(mx(face - 0.0036, ab(y - 0.0070) - 0.0045), mx(m.x - mw * 0.80, near)), 0.007)
+    d = cut(d, -mx(mx(ab(y) - 0.0022, m.x - mw), mx(-(face + 0.010), near)), 0.004)
+    d = cut(d, -(m.sub(v(mw + 0.002, 0.0640 + curve * mw * mw, 0.1080)).length() - 0.0070), 0.008)
+    un(d, cap(q, v(0.0, -0.070, -0.012), v(0.0, 0.060, -0.010), 0.060, 0.056), 0.030)
+}
+/// The hair as a mass, before anything is curled out of it.
+priv fn mass(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let a = at2(q.x, -q.z); let lock = 0.0042 * sn(a * 17.0 + 3.0 * sn(q.y * 34.0)) + 0.0022 * sn(a * 37.0 + q.y * 70.0)
+    let r = if w.id == 0u32 { v(0.1390, 0.1360, 0.1420) } else { v(0.1300, 0.1370, 0.1360) }
+    let d = ell(q, v(0.0, 0.172, -0.016), r) + lock
+    let low = if w.id == 0u32 { 0.046f32 } else if w.id == 2u32 { 0.10f32 } else if w.id == 3u32 { 0.066f32 } else { 0.082f32 }
+    d = cut(d, q.y - 0.196, 0.010)
+    let front = if w.id == 0u32 || w.id == 3u32 { 0.030f32 } else { -0.012f32 }
+    d = cut(d, -(q.y - low - 0.006 * sn(a * 9.0) - 0.150 * ramp(front, front + 0.055, q.z)), 0.010)
+    if w.id == 1u32 || w.id == 4u32 || w.id == 5u32 || w.id == 6u32 { d = un(d, ell(m, v(0.1030, 0.112, 0.024), v(0.012, 0.044, 0.018)) + 0.0014 * sn(q.y * 180.0 + q.z * 70.0), 0.008) }
+    cut(d, -(m.sub(v(0.136, 0.128, 0.004)).length() - 0.038), 0.008)
+}
+priv fn skin_of(q: bloodshot.V3, w: Who) -> f32 { skull(q, w) }
+priv fn souwester(q: bloodshot.V3) -> f32 {
+    let a = at2(q.x, q.z + 0.012); let f = cs(a); let r = v(q.x / 1.0, 0.0, (q.z + 0.012) * 0.965).length()
+    let y0 = 0.182 + 0.026 * f; let dome = ell(q, v(0.0, 0.194, -0.012), v(0.1490, 0.158, 0.1560))
+    let seam = ab(sn(a * 3.0 + 0.52)); let c = dome - 0.0034 * ramp(0.10, 0.0, seam) * ramp(0.352, 0.330, q.y) + 0.0022 * sn(q.y * 48.0 + 3.0 * sn(a * 2.0))
+    let len = 0.092 - 0.030 * f + 0.014 * cs(a * 2.0); let slope = -0.40 + 0.50 * f - 0.10 * cs(a * 2.0); let out = r - 0.142
+    let wob = 0.0045 * sn(a * 5.0 + 1.0) * ramp(0.0, 0.08, out); let mid = y0 + slope * out - 1.6 * out * out * (0.55 - 0.45 * f) + wob
+    let br = cut(ab(q.y - mid) * 0.86 - 0.0042, out - len, 0.003); br = cut(br, -(r - 0.120), 0.003)
+    let edge = v(out - len + 0.002, (q.y - mid) * 0.9, 0.0).length() - 0.0072; br = un(br, edge, 0.004)
+    // two rows of stitching run round the brim
+    for k in [0.40f32, 0.72f32] { br = br + 0.0016 * ramp(0.0040, 0.0, ab(out - len * k)) }
+    c = cut(c, -(q.y - y0 + 0.004), 0.004)
+    let d = un(c, br, 0.014)
+    d = un(d, mx(dome - 0.0075, ab(q.y - y0 - 0.020) - 0.0125), 0.003)
+    d = un(d, ell(q, v(0.0, 0.3535, -0.012), v(0.016, 0.0085, 0.016)), 0.004)
+    cut(d, -mx(dome + 0.010, q.y - 0.34), 0.003)
+}
+priv fn peaked(q: bloodshot.V3) -> f32 {
+    let r = v(q.x, 0.0, q.z + 0.010).length(); let a = at2(q.x, q.z + 0.010); let y = q.y - 0.10 * q.z
+    let band = mx(r - 0.1390, ab(y - 0.2120) - 0.026); let top = ell(v(q.x, y, q.z), v(0.0, 0.262, -0.006), v(0.170, 0.046, 0.170)) + 0.003 * sn(a * 6.0 + 1.0) * ramp(0.10, 0.17, r)
+    let d = un(band, top, 0.016); d = un(d, v(r - 0.139, y - 0.190, 0.0).length() - 0.0055, 0.002)
+    let vr = v(q.x * 0.90, 0.0, q.z - 0.030).length(); let vis = mx(mx(ab(q.y - 0.196 + 0.42 * mx(0.0, q.z - 0.09)) - 0.0050, vr - 0.158), mx(-(q.z - 0.050), -(r - 0.12))); d = un(d, vis, 0.004)
+    cut(d, -mx(r - 0.128, y - 0.225), 0.003)
+}
+priv fn kerchief(q: bloodshot.V3) -> f32 {
+    let m = side(q); let a = at2(q.x, q.z); let fold = 0.0040 * sn(a * 5.0 + q.y * 26.0 + 2.0 * sn(q.y * 9.0)) + 0.0022 * sn(q.y * 60.0 - m.x * 40.0)
+    let d = ell(q, v(0.0, 0.166, -0.012), v(0.1410, 0.1480, 0.1440)); d = un(d, ell(q, v(0.0, 0.060, -0.030), v(0.112, 0.080, 0.092)), 0.06) + fold
+    let s = d; let face = v(q.x * 1.05, (q.y - 0.118) * 0.86, 0.0).length() - 0.1010; d = mx(d, -(s + 0.0095))
+    d = cut(d, -mx(face, -(q.z - 0.010)), 0.006); let rim = mx(ab(face - 0.005) - 0.0070, mx(ab(s) - 0.0075, -(q.z - 0.0))); d = un(d, rim, 0.005)
+    d = cut(d, -(q.y - 0.000 + 0.30 * mx(0.0, -q.z - 0.02)), 0.004)
+    // the point behind, and the knot under the chin
+    d = un(d, mx(ab(s - 0.004) - 0.005, mx(q.z + 0.05, mx(m.x * 1.25 - 0.115 - (q.y - 0.02) * 0.9, q.y - 0.10))), 0.004)
+    d = un(d, ell(q, v(0.0, 0.004, 0.088), v(0.021, 0.018, 0.017)), 0.008); un(d, cap(m, v(0.008, 0.002, 0.092), v(0.052, -0.040, 0.104), 0.011, 0.019) + fold, 0.006)
+}
+priv fn bobble(q: bloodshot.V3) -> f32 {
+    let a = at2(q.x, q.z + 0.012); let c = ell(q, v(0.0, 0.178, -0.012), v(0.1450, 0.162, 0.1480)); let rib = 0.0040 * ab(sn(a * 15.0)) + 0.0014 * sn(q.y * 230.0); let d = c - rib * ramp(0.345, 0.310, q.y)
+    let y = q.y - 0.10 * q.z; d = cut(d, -(y - 0.180), 0.004); let turn0 = mx(c - 0.0110 - 0.0050 * ab(sn(a * 22.0)), ab(y - 0.196) - 0.024); d = un(d, turn0, 0.005); d = cut(d, -mx(c + 0.008, q.y - 0.31), 0.003)
+    let b = q.sub(v(0.0, 0.372, -0.012)); un(d, b.length() - 0.0500 - 0.0060 * sn(b.x * 210.0 + b.y * 90.0) * sn(b.y * 190.0) * sn(b.z * 200.0 + b.y * 60.0), 0.004)
+}
+priv fn flatcap(q: bloodshot.V3) -> f32 {
+    let a = at2(q.x, q.z); let y = q.y - 0.06 * q.z; let d = ell(v(q.x, y, q.z), v(0.0, 0.222, 0.004), v(0.1560, 0.052 + 0.020 * ramp(0.05, -0.12, q.z), 0.1640)) + 0.0030 * sn(a * 8.0) * ramp(0.05, 0.14, v(q.x, 0.0, q.z).length())
+    d = un(d, mx(v(q.x, 0.0, q.z + 0.010).length() - 0.138, ab(y - 0.200) - 0.022), 0.014)
+    let vr = v(q.x * 0.92, 0.0, q.z - 0.040).length(); let vis = mx(mx(ab(q.y - 0.192 + 0.30 * mx(0.0, q.z - 0.10)) - 0.0060, vr - 0.152), -(q.z - 0.070)); d = un(d, vis, 0.008)
+    d = un(d, ell(q, v(0.0, 0.272, -0.006), v(0.011, 0.006, 0.011)), 0.003); cut(d, -mx(v(q.x, 0.0, q.z + 0.010).length() - 0.126, y - 0.215), 0.003)
+}
+priv fn toque(q0: bloodshot.V3) -> f32 {
+    let q = v(q0.x - 0.10 * mx(0.0, q0.y - 0.26), q0.y, q0.z + 0.16 * mx(0.0, q0.y - 0.24)); let a = at2(q.x, q.z + 0.010); let r = v(q.x, 0.0, q.z + 0.010).length()
+    let d = mx(r - 0.1390, ab(q.y - 0.208) - 0.034) - 0.002; let pl = 0.0060 * sn(a * 13.0) * ramp(0.36, 0.26, q.y); let puff = ell(q, v(0.0, 0.318, -0.010), v(0.176, 0.080, 0.172)) + 0.007 * sn(a * 6.0 + 1.0 + q.y * 14.0) + pl * 0.5
+    d = un(d, puff, 0.030); d = un(d, cut(cut(r - 0.142 - pl - 0.30 * mx(0.0, q.y - 0.24), -(q.y - 0.232), 0.004), q.y - 0.31, 0.02), 0.010); cut(d, -mx(r - 0.129, q.y - 0.225), 0.003)
+}
+priv fn bowler(q: bloodshot.V3) -> f32 {
+    let r = v(q.x, 0.0, (q.z + 0.010) * 0.95).length(); let a = at2(q.x, q.z + 0.010); let d = un(ell(q, v(0.0, 0.222, -0.010), v(0.1340, 0.126, 0.1420)), mx(r - 0.1345, ab(q.y - 0.222) - 0.022), 0.012); d = cut(d, -(q.y - 0.198), 0.003)
+    let mid = 0.2005 + 0.022 * sn(a) * sn(a) * ramp(0.13, 0.19, r) + 1.6 * mx(0.0, r - 0.165) * mx(0.0, r - 0.165) * 8.0; let br = mx(ab(q.y - mid) - 0.0042, r - 0.1880); br = un(br, v(r - 0.188, q.y - mid - 0.001, 0.0).length() - 0.0072, 0.003)
+    d = un(d, br, 0.010); d = un(d, mx(r - 0.1385, ab(q.y - 0.224) - 0.017), 0.002); d = un(d, rbox(q, v(0.139, 0.224, -0.012), v(0.008, 0.015, 0.024), 0.005), 0.003); cut(d, -mx(r - 0.124, q.y - 0.226), 0.003)
+}
+priv fn beard(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let g = 0.0024 * sn(q.x * 150.0 + 2.0 * sn(q.y * 60.0)) + 0.0014 * sn(q.x * 260.0 + q.y * 90.0 + q.z * 120.0); let long = if w.id == 4u32 { 1.0f32 } else { 0.35f32 }
+    let d = un(ell(q, v(0.0, 0.040 - 0.030 * long, 0.078), v(0.074, 0.052 + 0.030 * long, 0.048)), cap(m, v(0.084, 0.100, 0.020), v(0.066, 0.040, 0.054), 0.024, 0.034), 0.030) + g
+    d = cut(d, -ell(q, v(0.0, 0.072, 0.120), v(0.044, 0.0135, 0.050)), 0.008); cut(d, q.y - 0.112 + 0.55 * mx(0.0, q.z - 0.02), 0.010)
+}
+priv fn tash(q: bloodshot.V3, w: Who) -> f32 {
+    let m = side(q); let g = 0.0015 * sn(m.x * 230.0 + q.y * 170.0) + 0.0010 * sn(m.x * 420.0 - q.y * 160.0); let z = 0.1200; let up = if w.id == 1u32 { 1.0f32 } else { 0.2f32 }
+    let d = un(cap(m, v(0.006, 0.0820, z), v(0.034, 0.0760, z - 0.0080), 0.0155, 0.0150), cap(m, v(0.034, 0.0760, z - 0.0080), v(0.070, 0.0660 + 0.012 * up, z - 0.032), 0.0150, 0.0060), 0.014); d = un(d, cap(m, v(0.070, 0.0660 + 0.012 * up, z - 0.032), v(0.082, 0.0660 + 0.032 * up, z - 0.040), 0.0060, 0.0024), 0.006); cut(d, -cap(q, v(0.0, 0.100, z + 0.022), v(0.0, 0.060, z + 0.018), 0.003, 0.004), 0.008) + g
+}
+
+impl bloodshot.SdfField for Clay {
+    fn dist(f: Clay, q: bloodshot.V3) -> f32 {
+        let w = f.w
+        match f.k {
+            .Coat => coat(q, w), .Scarf => scarf(q, w, 0.0), .Tail => tail(q, w), .Apron => apron(q, w), .Legs => legs(q, w), .Boots => boots(q, w),
+            .Sleeve => sleeve(v(q.x * f.s, q.y, q.z), w), .Mitt => mitt(v(q.x * f.s, q.y, q.z), w), .Hand => hand(v(q.x * f.s, q.y, q.z), w),
+            .Head => skull(q, w), .Mass => mass(q, w), .Souwester => souwester(q), .Peaked => peaked(q.sub(v(0.0, 0.014, 0.0))), .Kerchief => kerchief(q), .Bobble => bobble(q), .FlatCap => flatcap(q.sub(v(0.0, 0.012, 0.0))), .Toque => toque(q.sub(v(0.0, 0.018, 0.0))), .Bowler => bowler(q.sub(v(0.0, 0.006, 0.0))),
+            .Beard => beard(q, w), .Tash => tash(q, w), .CatBody => cat_body(q), .CatHead => cat_head(q), .CatTail => cat_tail(q), .GullBody => gull_body(q),
+        }
+    }
+}
+/// Carved about the origin and then put where it belongs. Far versions are carved coarsely and kept small.
+priv fn cl(k: Bit, w: Who, s: f32, lo: bloodshot.V3, hi: bloodshot.V3, step: f32, keep: u64, far: bool) -> bloodshot.Mesh3D { carve(Clay { k, w, s }, lo, hi, if far { step * 3.0 } else { step }, if far { keep / 11 } else { keep }) }
+priv fn moved(m: bloodshot.Mesh3D, x: bloodshot.Transform3D) -> bloodshot.Mesh3D { let o = mesh(); put(mut o, m, x); o }
+priv fn heady(w: Who) -> bloodshot.Transform3D { bloodshot.Transform3D { x: v(w.hs, 0.0, 0.0), y: v(0.0, w.hs, 0.0), z: v(0.0, 0.0, w.hs), origin: v(0.0, w.neck, if w.id == 4u32 { 0.030 } else { 0.004 }) } }
+priv fn unhead(q: bloodshot.V3, w: Who) -> bloodshot.V3 { q.sub(heady(w).origin).mul(1.0 / w.hs) }
+/// Where a line from outside meets a sculpture, coming along -Z (or +Z from behind), and which way it faces there.
+priv fn hit(f: Clay, x: f32, y: f32, s: f32) -> (bloodshot.V3, bloodshot.V3) {
+    let z = 0.6 * s; for i in 0..90 { let e = f.dist(v(x, y, z)); if e < 0.0003 { break }; z -= e * 0.8 * s }
+    let h = 0.004; let n = v(f.dist(v(x + h, y, z)) - f.dist(v(x - h, y, z)), f.dist(v(x, y + h, z)) - f.dist(v(x, y - h, z)), f.dist(v(x, y, z + h)) - f.dist(v(x, y, z - h))).unit(); (v(x, y, z), n)
+}
+/// Turned so that its +Y points along n.
+priv fn facing(n: bloodshot.V3, o: bloodshot.V3) -> bloodshot.Transform3D { let a = if ab(n.y) > 0.9 { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }; let x = a.cross(n).unit(); let z = x.cross(n).unit(); bloodshot.Transform3D { x, y: n, z, origin: o } }
+priv fn button(r: f32) -> bloodshot.Mesh3D { lathe([p(0.0, -0.002), p(r * 0.9, -0.002), p(r, r * 0.12), p(r, r * 0.30), p(r * 0.86, r * 0.44), p(r * 0.62, r * 0.34), p(0.0, r * 0.30)], 16u32) }
+/// Eyeball, iris, pupil and a small hard light in it, looking along +Z.
+priv fn ball_in(g: bloodshot.Mesh3D, w: Who, s: f32) -> bloodshot.Mesh3D { moved(moved(g, turn(v(0.0, 1.0, 0.0), 2.0 * s, v(EX * s, EY, EZ))), heady(w)) }
+priv fn eye(mut m: Model, w: Who, iris: u32, far: bool) {
+    if far { for s in [-1.0f32, 1.0f32] { let e = mesh(); put(mut e, bloodshot.Mesh3D.icosphere(ER * 0.6, 1u32), at(EX * s, EY, EZ + ER * 0.44)); m.add("head", "eye", moved(e, heady(w))) }; return }
+    for s in [-1.0f32, 1.0f32] {
+        m.dyed("head", "eye", ball_in(zone(ER, 0.64, 1.70, 5u64, 1.0), w, s), |q, n| ink(0xF2ECE2, 0.97))
+        m.dyed("head", "eye", ball_in(zone(ER, 0.33, 0.64, 2u64, 1.004), w, s), |q, n| { let c = unhead(q, w).sub(v(EX * s, EY, EZ)); ink(if v(c.x, c.y, 0.0).length() > ER * 0.54 { 0x2A2018 } else { iris }, 1.0) })
+        m.dyed("head", "eye", ball_in(zone(ER, 0.0, 0.33, 2u64, 1.006), w, s), |q, n| ink(0x0A0808, 1.0))
+        m.dyed("head", "eye", moved(moved(bloodshot.Mesh3D.icosphere(ER * 0.115, 1u32), at(EX * s + 0.0060, EY + 0.0062, EZ + ER * 0.945)), heady(w)), |q, n| ink(0xFFFFFF, 1.0))
+    }
+}
+priv fn zone(r: f32, a0: f32, a1: f32, n: u64, k: f32) -> bloodshot.Mesh3D { let q: Vec<bloodshot.Profile3D> = []; for i in 0..(n + 1) { let a = a0 + (a1 - a0) * i.to_f32() / n.to_f32(); q.push(p(sn(a) * r * k, cs(a) * r * k)) }; moved(lathe(q.view_of(), 20u32), turn(v(1.0, 0.0, 0.0), 90.0, v(0.0, 0.0, 0.0))) }
+priv fn brows(w: Who, thick: f32, tilt: f32) -> bloodshot.Mesh3D {
+    let o = mesh(); let f = Clay { k: .Head, w, s: 1.0 }
+    for s in [-1.0f32, 1.0f32] { let k: Vec<bloodshot.Sweep3D> = []; for i in 0..6 { let t = i.to_f32() / 5.0; let x = (0.017 + 0.062 * t) * s; let y = 0.1845 + 0.010 * sn(t * 2.4) + tilt * (t - 0.4); let (a, n) = hit(f, x, y, 1.0); let r = thick * (0.75 + 0.7 * sn(0.5 + t * 2.4)) ; k.push(bloodshot.section3d(a.add(n.mul(0.002)), r * 1.5, r)) }; o.sweep(k.view_of(), v(0.0, 1.0, 0.0), 8u64, 3u64) }
+    moved(o, heady(w))
+}
+priv fn face(mut m: Model, w: Who, skin: str, blush: u32, lip: u32, stubble: f32, freckles: bool, far: bool) {
+    let h = cl(.Head, w, 1.0, v(-0.155, -0.075, -0.150), v(0.155, 0.315, 0.180), if w.id == 0u32 { 0.0034 } else { 0.0038 }, if w.id == 0u32 { 4300u64 } else { 3800u64 }, far)
+    m.dyed("head", skin, moved(h, heady(w)), |q0, n| {
+        let q = unhead(q0, w); let s = side(q); let curve = if w.id == 0u32 { 1.5f32 } else if w.id == 6u32 { -4.0f32 } else if w.id == 3u32 { 9.0f32 } else { 6.0f32 }; let y = q.y - 0.0640 - curve * q.x * q.x - (if w.id == 0u32 { 0.05 * q.x } else { 0.0 })
+        let lips = ramp(0.0150, 0.0100, ab(y + 0.002)) * ramp(0.034, 0.024, s.x) * ramp(0.080, 0.090, q.z)
+        if lips > 0.3 { return ink(lip, (if ab(y) < 0.0030 { 0.85 } else { 0.60 }) * lips) }
+        if freckles && q.z > 0.07 && ab(q.y - 0.112) < 0.022 && s.x < 0.075 && fuzz(q, 420.0) > 0.42 { return ink(0x9A5A34, 0.55) }
+        let shave = stubble * ramp(0.090, 0.070, q.y + 0.3 * mx(0.0, 0.05 - q.z)) * ramp(0.0, 0.03, q.y) * ramp(-0.01, 0.035, q.z); if shave > 0.08 { return ink(0x54483F, shave) }
+        let red = 0.50 * ramp(0.042, 0.010, s.sub(v(0.062, 0.100, 0.098)).length()) + 0.46 * ramp(0.032, 0.008, q.sub(v(0.0, 0.108, 0.140)).length()) + 0.40 * ramp(0.040, 0.014, s.sub(v(0.128, 0.128, -0.006)).length()) + 0.20 * ramp(0.05, 0.0, q.y)
+        ink(blush, red)
+    })
+}
+/// Corkscrews of hair.
+priv fn ringlets(mut o: bloodshot.Mesh3D, w: Who, n: u64) {
+    for i in 0..n {
+        let r0 = rnd(i * 7 + 1); let r1 = rnd(i * 7 + 2); let r2 = rnd(i * 7 + 3); let t = (i.to_f32() + 0.5) / n.to_f32(); let a = (t - 0.5) * 4.9 + 3.14159 + 0.10 * (r0 - 0.5)
+        let back = 0.5 - 0.5 * cs(a); let R = 0.134 + 0.010 * r1; let c = v(sn(a) * R, 0.128 - 0.024 * r2, -0.014 + cs(a) * R * 0.98); let len = 0.060 + 0.048 * back + 0.026 * r0; let out = 0.018 + 0.024 * r2; let pts: Vec<bloodshot.V3> = []; let turns = 1.7 + r1; let steps = 15u64; let ph = r0 * 6.28; let dir = if r2 > 0.5 { 1.0f32 } else { -1.0f32 }
+        for k in 0..steps { let u = k.to_f32() / (steps - 1).to_f32(); let g = ph + dir * turns * 6.2831853 * u; let rr = (0.0095 + 0.0045 * r1) * (0.65 + 0.6 * u); let base = c.add(v(sn(a) * out * u * (1.6 - u), -len * u, cs(a) * out * u * (1.6 - u))); pts.push(base.add(v(cs(a) * cs(g) * rr + sn(a) * sn(g) * rr, 0.0, -sn(a) * cs(g) * rr + cs(a) * sn(g) * rr))) }
+        pipe(mut o, pts.view_of(), 0.0088 + 0.002 * r2, 0.0044, 5u64, 1u64)
+    }
+}
+priv fn grime(q: bloodshot.V3, n: bloodshot.V3, w: Who, dark: u32, a: f32) -> u32 {
+    let hem = ramp(w.hem + 0.13, w.hem - 0.01, q.y + 0.030 * fuzz(q, 26.0)); let run = 0.5 + 0.5 * fuzz(v(q.x * 2.2, q.y * 0.4, q.z * 2.2), 22.0)
+    ink(dark, a * (0.55 * hem + 0.16 * run * run + 0.12 * ramp(0.2, -0.6, n.y)))
+}
+/// Everything they have in common.
+priv fn dress(mut m: Model, w: Who, coat_m: str, sleeve_m: str, trouser: str, boot: str, dirt: u32, hand_m: str, mitts: bool, far: bool) {
+    let hero = w.id == 0u32
+    let R = w.hr + 0.045
+    m.dyed("body", coat_m, cl(.Coat, w, 1.0, v(-R, w.hem - 0.02, -R), v(R, w.neck + 0.05, R + 0.04 * w.belly), if hero { 0.0050 } else { 0.0066 }, if hero { 6400u64 } else { 3600u64 }, far), |q, n| {
+        if hero && q.z < 0.0 && ab(q.x + 0.122) < 0.040 && ab(q.y - 0.600) < 0.036 && ab(coat0(q, w) - 0.0045) < 0.003 { return ink(0xD98A1E, 0.55) }
+        let g = grime(q, n, w, dirt, if hero { 0.75 } else { 0.9 }); let c = coat0(q, w); if c < -0.004 { return ink(dirt, 0.65) }; g
+    })
+    m.dyed("body", trouser, cl(.Legs, w, 1.0, v(-0.22, w.bt - 0.06, -0.12), v(0.22, w.hem + 0.11, 0.12), 0.0062, if hero { 1300u64 } else { 800u64 }, far), |q, n| ink(0x2A221A, 0.30 * ramp(w.bt + 0.10, w.bt, q.y) + 0.10 * fuzz(q, 40.0)))
+    m.dyed("body", boot, cl(.Boots, w, 1.0, v(-0.24, -0.006, -0.13), v(0.24, w.bt + 0.05, 0.23), 0.0054, if hero { 2800u64 } else { 1500u64 }, far), |q, n| {
+        if q.y < 0.040 { return ink(if n.y < -0.5 { 0x14110F } else { 0x8C6A48 }, if hero { 0.75 } else { 0.35 }) }
+        ink(0xA08A64, (if w.id == 6u32 { 0.14 } else { 0.42 }) * ramp(0.12, 0.03, q.y + 0.03 * fuzz(q, 34.0)) + (if q.y > w.bt - 0.024 && w.bt > 0.2 { 0.40 } else { 0.0 }))
+    })
+    for (nm, s) in [("armL", 1.0f32), ("armR", -1.0f32)] {
+        let o = at(w.sw * s, w.sh, 0.0); let far_hand = far
+        m.dyed(nm, sleeve_m, moved(cl(.Sleeve, w, s, v(-0.17, -w.al - 0.03, -0.11), v(0.17, 0.095, 0.15), if hero { 0.0050 } else { 0.0064 }, if hero { 2000u64 } else { 1100u64 }, far), o), |q, n| { let l = q.sub(v(w.sw * s, w.sh, 0.0)); let e = l.sub(v(elbow(w).x * s, elbow(w).y, elbow(w).z)).length(); ink(dirt, 0.45 * ramp(-w.al + 0.09, -w.al, l.y) + 0.20 * ramp(0.09, 0.03, e) + 0.10 * (0.5 + 0.5 * fuzz(q, 30.0))) })
+        if mitts { m.dyed(nm, hand_m, moved(cl(.Mitt, w, s, v(-0.16, -w.al - 0.18, -0.06), v(0.16, -w.al + 0.07, 0.17), 0.0044, if hero { 1500u64 } else { 900u64 }, far), o), |q, n| { let l = q.y - w.sh + w.al; if l > -0.018 && l < -0.004 { ink(0xF0E4CC, 0.85) } else { ink(0x2A1A18, 0.16 + 0.16 * fuzz(q, 60.0)) } }) }
+        else { m.dyed(nm, hand_m, moved(cl(.Hand, w, s, v(-0.16, -w.al - 0.20, -0.07), v(0.16, -w.al + 0.08, 0.15), 0.0044, 1000u64, far), o), |q, n| ink(0xC8553C, 0.10 + 0.28 * ramp(w.sh - w.al - 0.09, w.sh - w.al - 0.15, q.y))) }
+        m.pivot(nm, w.sw * s, w.sh, 0.0)
+    }
+    m.pivot("head", 0.0, w.neck, 0.0); m.pivot("body", 0.0, 0.0, 0.0)
+}
+/// Buttons down the front, sewn to whatever is there.
+priv fn buttons(mut m: Model, w: Who, mat: str, r: f32, n: u64, pair: f32, y0: f32, y1: f32) {
+    let b = mesh(); let f = Clay { k: .Coat, w, s: 1.0 }
+    for i in 0..n { let y = y1 + (y0 - y1) * i.to_f32() / (n - 1).to_f32(); for s in [-1.0f32, 1.0f32] { if pair == 0.0 && s < 0.0 { continue }; let (o, k) = hit(f, 0.014 + pair * s, y, 1.0); put(mut b, button(r), facing(k, o)) } }
+    m.add("body", mat, move b)
+}
+
+// ------------------------------------------------------------------ her
+priv fn hero() -> Model {
+    let m = model("hero"); let w = HERO
+    dress(mut m, w, "oilskin_yellow", "oilskin_yellow", "cloth_dark", "rubber", 0x5A3E10, "canvas_red", true, false)
+    m.dyed("body", "canvas_red", cl(.Scarf, w, 1.0, v(-0.17, w.neck - 0.07, -0.17), v(0.17, w.neck + 0.09, 0.18), 0.0044, 2600u64, false), |q, n| ink(0x3A1412, 0.22 * (0.5 + 0.5 * fuzz(q, 70.0)) + 0.25 * ramp(0.3, -0.7, n.y)))
+    m.dyed("body", "canvas_red", cl(.Tail, w, 1.0, v(-0.03, w.neck - 0.42, -0.30), v(0.16, w.neck + 0.03, 0.30), 0.0044, 1900u64, false), |q, n| { let e = w.neck - q.y; let k = if q.z < 0.0 { 0.385f32 } else { 0.265f32 }; let t = k - e; if (t > 0.028 && t < 0.048) || (t > 0.066 && t < 0.086) { ink(0xF2E6CE, 0.92) } else { ink(0x3A1412, 0.12 + 0.20 * fuzz(q, 60.0)) } })
+    // fringes
+    let fr = mesh(); let cf = Clay { k: .Tail, w, s: 1.0 }
+    for (s, k) in [(-1.0f32, 0.385f32), (1.0f32, 0.265f32)] { let y = w.neck - k + 0.006; let xm = if s < 0.0 { 0.070 + 0.028 * sn(k * 7.0) } else { 0.066 - 0.02 * k }; for i in 0..8 { let x = xm + (i.to_f32() - 3.5) * 0.0105; let (o, n) = hit(cf, x, y + 0.012, s); let c = o.sub(n.mul(0.010)); pipe(mut fr, [c, c.add(v(0.0, -0.022, 0.0)), c.add(v(0.004 * (rnd(i + 3) - 0.5), -0.040 - 0.012 * rnd(i), 0.004 * s))], 0.0052, 0.0034, 5u64, 1u64) } }
+    m.add("body", "canvas_red", move fr)
+    buttons(mut m, w, "brass", 0.0165, 5u64, 0.0, w.hem + 0.10, w.sh - 0.075)
+    // brass on the half belt, the pockets and the cuffs
+    let br = mesh(); let cc = Clay { k: .Coat, w, s: 1.0 }; let by = w.hem + 0.47 * (w.sh - w.hem); for s in [-1.0f32, 1.0f32] { let (o, n) = hit(cc, 0.098 * s, by + 0.0015, -1.0); put(mut br, button(0.0140), facing(n, o)); let (o2, n2) = hit(cc, w.hr * 0.60 * s, w.hem + 0.31 * (w.sh - w.hem) + 0.030, 1.0); put(mut br, button(0.0105), facing(n2, o2)) }; m.add("body", "brass", move br)
+    // stitches round the patch
+    let st = mesh(); let co = Clay { k: .Coat, w, s: 1.0 }; for i in 0..16 { let e = i.to_f32() / 16.0 * 4.0; let sd = e.to_u64(); let u = (e - sd.to_f32()) * 2.0 - 0.75; let (lx, ly, dx, dy) = if sd == 0 { (u * 0.034f32, 0.033f32, 0.0f32, 0.008f32) } else if sd == 1 { (0.036f32, -u * 0.031f32, 0.008f32, 0.0f32) } else if sd == 2 { (-u * 0.034f32, -0.033f32, 0.0f32, 0.008f32) } else { (-0.036f32, u * 0.031f32, 0.008f32, 0.0f32) }; let x = -0.122 + lx - ly * 0.2; let y = 0.600 + ly + lx * 0.2; let (a, n) = hit(co, x - dx, y - dy, -1.0); let (b, n2) = hit(co, x + dx, y + dy, -1.0); let mid = a.add(b).mul(0.5).add(n.mul(0.0030)); pipe(mut st, [a, mid, b], 0.0019, 0.0019, 5u64, 2u64) }; m.add("body", "cloth_dark", move st)
+    // a rope round her, for the boat to be tied to
+    face(mut m, w, "skin_a", 0xD2553C, 0xB0483E, 0.0, true, false); eye(mut m, w, 0x3F7A6E, false)
+    m.dyed("head", "hair_red", brows(w, 0.0062, 0.010), |q, n| ink(0x5A2410, 0.35))
+    m.dyed("head", "hair_red", moved(cl(.Mass, w, 1.0, v(-0.155, 0.03, -0.175), v(0.155, 0.32, 0.10), 0.0056, 1100u64, false), heady(w)), |q, n| ink(0x4A1C0C, 0.45))
+    let c = mesh(); ringlets(mut c, w, 30u64)
+    // the ones at the front that will not go under the hat
+    for (x, y, z, s) in [(-0.058f32, 0.206f32, 0.112f32, -1.0f32), (-0.026f32, 0.212f32, 0.124f32, 1.0f32), (0.040f32, 0.212f32, 0.120f32, 1.0f32), (0.084f32, 0.198f32, 0.088f32, -1.0f32), (-0.092f32, 0.192f32, 0.080f32, 1.0f32)] { let pts: Vec<bloodshot.V3> = []; for k in 0..12 { let u = k.to_f32() / 11.0; let g = s * u * 8.2; pts.push(v(x + sn(g) * 0.0090 + x * 0.25 * u, y - 0.042 * u, z + 0.010 * sn(u * 3.0) + 0.0090 * cs(g))) }; pipe(mut c, pts.view_of(), 0.0070, 0.0034, 5u64, 1u64) }
+    m.dyed("head", "hair_red", moved(c, heady(w)), |q, n| if fuzz(q, 55.0) > 0.15 { ink(0xE08A48, 0.34) } else { ink(0x5A2008, 0.22) })
+    m.dyed("head", "oilskin_yellow", moved(cl(.Souwester, w, 1.0, v(-0.27, 0.010, -0.32), v(0.27, 0.375, 0.24), 0.0050, 4300u64, false), heady(w)), |q0, n| { let q = unhead(q0, w); let r = v(q.x, 0.0, q.z + 0.012).length(); if n.y < -0.25 && r > 0.13 { return ink(0x7A5410, 0.55) }; ink(0x5A3E10, 0.30 * ramp(0.02, 0.0, ab(ell(q, v(0.0, 0.194, -0.012), v(0.1490, 0.158, 0.1560)))) * ramp(0.215, 0.185, q.y) + 0.12 * (0.5 + 0.5 * fuzz(q, 30.0)) + 0.18 * ramp(0.16, 0.05, q.y)) })
+    m
+}
+
+// ------------------------------------------------------------------ everybody else
+priv fn on(w: Who, far: bool, step: f32, k: Bit, lo: bloodshot.V3, hi: bloodshot.V3, n: u64) -> bloodshot.Mesh3D { moved(cl(k, w, 1.0, lo, hi, step, n, far), heady(w)) }
+priv fn folk(w: Who, far: bool) -> Model {
+    let tag = if w.id == 1u32 { "folk_a" } else if w.id == 2u32 { "folk_b" } else if w.id == 3u32 { "folk_c" } else if w.id == 4u32 { "folk_d" } else if w.id == 5u32 { "folk_e" } else { "pell" }
+    let m = model(if far { "${tag}_far" } else { tag })
+    let mlo = v(-0.155, 0.03, -0.175); let mhi = v(0.155, 0.32, 0.10)
+    if w.id == 1u32 {
+        dress(mut m, w, "oilskin_navy", "oilskin_navy", "cloth_dark", "rubber", 0x14181E, "skin_a", false, far); face(mut m, w, "skin_a", 0xCE4A34, 0xA8504A, 0.0, false, far); eye(mut m, w, 0x4A6E8E, far)
+        m.dyed("head", "hair_grey", on(w, far, 0.0048, .Mass, mlo, mhi, 800u64), |q, n| ink(0x6A5F54, 0.35)); m.dyed("head", "hair_grey", on(w, far, 0.0048, .Tash, v(-0.095, 0.045, 0.060), v(0.095, 0.115, 0.150), 800u64), |q, n| ink(0xF4EEE2, 0.30))
+        m.dyed("head", "cloth_dark", on(w, far, 0.0058, .Peaked, v(-0.185, 0.14, -0.19), v(0.185, 0.33, 0.205), 2000u64), |q0, n| { let q = unhead(q0, w); if q.y < 0.226 && q.z > 0.137 { ink(0x0C0C10, 0.9) } else { ink(0x1F3350, 0.55) } })
+        if !far { m.dyed("head", "hair_grey", brows(w, 0.0080, 0.004), |q, n| ink(0xF0EADC, 0.3)); let bd = mesh(); put(mut bd, lathe([p(0.0, 0.0), p(0.016, 0.0), p(0.018, 0.003), p(0.014, 0.007), p(0.008, 0.006), p(0.0, 0.011)], 16u32), facing(v(0.0, 0.1, 1.0).unit(), v(0.0, 0.240, 0.128))); for s in [-1.0f32, 1.0f32] { put(mut bd, button(0.008), facing(v(s * 0.8, 0.0, 0.6).unit(), v(0.112 * s, 0.220, 0.078))) }; m.add("head", "brass", moved(bd, heady(w))); let ch = mesh(); let cp: Vec<bloodshot.V3> = []; for i in 0..13 { let a = -1.0 + i.to_f32() / 6.0; cp.push(v(sn(a) * 0.1425, 0.212 + 0.012 * cs(a), -0.010 + cs(a) * 0.1425)) }; pipe(mut ch, cp.view_of(), 0.0036, 0.0036, 6u64, 2u64); m.add("head", "gold", moved(ch, heady(w))) }
+        buttons(mut m, w, "brass", if far { 0.020 } else { 0.0170 }, if far { 2u64 } else { 4u64 }, 0.058, w.hem + 0.20, w.sh - 0.12)
+    } else if w.id == 2u32 {
+        dress(mut m, w, "oilskin_green", "oilskin_green", "cloth_brown", "rubber", 0x1E2A1A, "skin_b", false, far); face(mut m, w, "skin_b", 0xC24A34, 0xA03A38, 0.0, false, far); eye(mut m, w, 0x4A3018, far)
+        m.dyed("head", "canvas_red", on(w, far, 0.0058, .Kerchief, v(-0.165, -0.075, -0.180), v(0.165, 0.325, 0.150), 4000u64), |q0, n| { let q = unhead(q0, w); let a = at2(q.x, q.z); let u = a * 3.8; let t = q.y * 27.0 + (if u.to_i32() % 2 == 0 { 0.5 } else { 0.0 }); let du = u - std.f32.floor(u) - 0.5; let dt = t - std.f32.floor(t) - 0.5; if du * du + dt * dt < 0.045 && q.y < 0.285 { ink(0xF6E8CC, 0.9) } else { ink(0x4A1410, 0.10 + 0.10 * fuzz(q, 30.0)) } })
+        let g = mesh(); { let hf = Clay { k: .Head, w, s: 1.0 }; if !far { for i in 0..7 { let t = i.to_f32() / 6.0; let x = -0.066 + 0.132 * t; let (a, n) = hit(hf, x, 0.216, 1.0); let (b, n2) = hit(hf, x * 1.25 + 0.012, 0.199 - 0.010 * ab(t - 0.4), 1.0); pipe(mut g, [a.add(v(0.0, 0.012, 0.002)), a.add(n.mul(0.010)), b.add(n2.mul(0.006))], 0.0145, 0.0060, 7u64, 3u64) } } }; m.dyed("head", "hair_dark", moved(g, heady(w)), |q, n| ink(0x8A6A54, 0.12))
+        if !far { m.add("head", "hair_dark", brows(w, 0.0060, 0.002)); let e = mesh(); for s in [-1.0f32, 1.0f32] { put(mut e, bloodshot.Mesh3D.icosphere(0.0085, 2u32), at(0.098 * s, 0.078, 0.052)) }; m.add("head", "gold", moved(e, heady(w))) }
+        buttons(mut m, w, "wood_dark", 0.0170, if far { 2u64 } else { 5u64 }, 0.0, w.hem + 0.16, w.sh - 0.09)
+    } else if w.id == 3u32 {
+        dress(mut m, w, "oilskin_red", "oilskin_red", "canvas_blue", "oilskin_yellow", 0x3A1410, "canvas_blue", true, far); face(mut m, w, "skin_c", 0xB2442E, 0x8A3A34, 0.0, false, far); eye(mut m, w, 0x3A2412, far)
+        m.dyed("head", "hair_dark", on(w, far, 0.0048, .Mass, mlo, mhi, 800u64), |q, n| ink(0x6A4A38, 0.10)); m.dyed("head", "canvas_blue", on(w, far, 0.0058, .Bobble, v(-0.175, 0.14, -0.185), v(0.175, 0.435, 0.165), 2600u64), |q0, n| { let q = unhead(q0, w); if q.y > 0.322 { return ink(0xF4EAD4, 0.94) }; let b = q.y - 0.10 * q.z; if b > 0.236 && b < 0.262 { ink(0xF4EAD4, 0.9) } else if b < 0.222 { ink(0xB4443A, 0.9) } else { ink(0x1C2E40, 0.12 + 0.12 * fuzz(q, 50.0)) } })
+        if !far { m.add("head", "hair_dark", brows(w, 0.0052, -0.002)); m.dyed("body", "canvas_blue", cl(.Scarf, w, 1.0, v(-0.17, w.neck - 0.07, -0.17), v(0.17, w.neck + 0.09, 0.18), 0.0056, 1800u64, far), |q, n| if sn(at2(q.x, q.z) * 9.0) > 0.0 { ink(0xF4EAD4, 0.85) } else { ink(0x1C2E40, 0.12) }) }
+        buttons(mut m, w, "wood_new", 0.0150, if far { 2u64 } else { 3u64 }, 0.0, w.hem + 0.13, w.sh - 0.075)
+    } else if w.id == 4u32 {
+        dress(mut m, w, "cloth_brown", "cloth_brown", "cloth_dark", "rubber", 0x2A1E14, "skin_c", false, far); face(mut m, w, "skin_c", 0xA84A34, 0x7A3A34, 0.0, false, far); eye(mut m, w, 0x2E2014, far)
+        m.dyed("head", "hair_grey", on(w, far, 0.0048, .Mass, mlo, mhi, 800u64), |q, n| ink(0xF2EEE4, 0.45)); m.dyed("head", "hair_grey", on(w, far, 0.0048, .Beard, v(-0.125, -0.11, -0.02), v(0.125, 0.125, 0.150), 1700u64), |q, n| ink(0xF6F2E8, 0.55)); m.dyed("head", "hair_grey", on(w, far, 0.0048, .Tash, v(-0.095, 0.045, 0.060), v(0.095, 0.115, 0.150), 700u64), |q, n| ink(0xF6F2E8, 0.60))
+        m.dyed("head", "cloth_brown", on(w, far, 0.0058, .FlatCap, v(-0.180, 0.15, -0.185), v(0.180, 0.31, 0.215), 1900u64), |q0, n| { let q = unhead(q0, w); let k = sn(q.x * 230.0) * sn((q.z + q.y * 0.5) * 230.0); ink(if k > 0.0 { 0xB09468 } else { 0x3A2A1C }, 0.36) })
+        if !far { m.dyed("head", "hair_grey", brows(w, 0.0095, 0.002), |q, n| ink(0xFFFFFF, 0.5)) }
+        // a pipe, lit since about 1880
+        let pi = mesh(); pipe(mut pi, [v(-0.018, 0.066, 0.100), v(-0.034, 0.062, 0.140), v(-0.052, 0.048, 0.176), v(-0.056, 0.046, 0.190)], 0.0052, 0.0075, 8u64, if far { 1u64 } else { 4u64 }); m.dyed("head", "wood_dark", moved(pi, heady(w)), |q, n| ink(0x141010, 0.5)); let bo = mesh(); put(mut bo, lathe([p(0.0, 0.0), p(0.012, 0.002), p(0.0185, 0.014), p(0.0200, 0.034), p(0.0190, 0.052), p(0.0165, 0.054), p(0.0140, 0.052), p(0.0140, 0.044), p(0.0, 0.043)], if far { 8u32 } else { 18u32 }), at(-0.056, 0.036, 0.192)); m.dyed("head", "wood_dark", moved(bo, heady(w)), |q, n| ink(0x7A3A1C, 0.45)); let em = mesh(); put(mut em, bloodshot.Mesh3D.icosphere(0.011, 1u32), at(-0.056, 0.076, 0.192)); m.add("head", "glow_red", moved(em, heady(w)))
+        buttons(mut m, w, "wood_dark", 0.0170, if far { 2u64 } else { 4u64 }, 0.0, w.hem + 0.22, w.sh - 0.10)
+    } else if w.id == 5u32 {
+        dress(mut m, w, "canvas_blue", "canvas_blue", "cloth_dark", "cloth_dark", 0x2A3644, "skin_a", false, far); face(mut m, w, "skin_a", 0xD04630, 0xB0504A, 0.0, false, far); eye(mut m, w, 0x5A3A1E, far)
+        let R = w.hr + 0.06; m.dyed("body", "cloth_white", cl(.Apron, w, 1.0, v(-R, w.hem - 0.11, -R - 0.02), v(R, w.sh + 0.09, R + 0.07), 0.0062, 3400u64, far), |q, n| ink(0xC9A56A, 0.30 * ramp(0.1, 0.7, fuzz(q, 17.0)) + 0.35 * ramp(w.hem + 0.05, w.hem - 0.08, q.y)))
+        m.dyed("head", "hair_dark", on(w, far, 0.0048, .Mass, mlo, mhi, 800u64), |q, n| ink(0x7A5238, 0.4)); m.dyed("head", "hair_dark", on(w, far, 0.0048, .Tash, v(-0.095, 0.045, 0.060), v(0.095, 0.115, 0.150), 800u64), |q, n| ink(0x7A5238, 0.4))
+        m.dyed("head", "cloth_white", on(w, far, 0.0058, .Toque, v(-0.200, 0.15, -0.245), v(0.215, 0.44, 0.195), 2400u64), |q, n| ink(0xC9B48C, 0.12 + 0.14 * fuzz(q, 22.0))); if !far { m.dyed("head", "hair_dark", brows(w, 0.0078, -0.002), |q, n| ink(0x7A5238, 0.4)) }
+        let hk = mesh(); if !far { let tw = Clay { k: .Coat, w, s: 1.0 }; put(mut hk, bloodshot.Mesh3D.slab_segs(v(0.075, 0.15, 0.012), 0.005, 2), turn(v(0.0, 1.0, 0.0), 40.0, v(0.205, w.hem + 0.17, 0.195))) }; m.dyed("body", "cloth_white", move hk, |q, n| if sn(q.y * 130.0) > 0.4 { ink(0xA83A2E, 0.8) } else { 0u32 })
+    } else {
+        dress(mut m, w, "cloth_dark", "cloth_dark", "cloth_dark", "rubber", 0x0E0E12, "skin_a", false, far); face(mut m, w, "skin_a", 0xC86A58, 0xA06058, 0.10, false, far); eye(mut m, w, 0x5A7488, far)
+        m.dyed("head", "hair_dark", on(w, far, 0.0048, .Mass, mlo, mhi, 900u64), |q, n| ink(0x8A827A, 0.40)); m.dyed("head", "hair_dark", brows(w, 0.0046, -0.012), |q, n| ink(0x8A827A, 0.25))
+        m.dyed("head", "cloth_dark", on(w, far, 0.0058, .Bowler, v(-0.205, 0.175, -0.225), v(0.205, 0.360, 0.205), 2200u64), |q0, n| { let q = unhead(q0, w); let r = v(q.x, 0.0, (q.z + 0.010) * 0.95).length(); if ab(q.y - 0.230) < 0.0175 && r < 0.150 { ink(0x5A6A84, 0.55) } else { ink(0x101014, 0.72) } })
+        pell_things(mut m, w)
+    }
+    if far { for i in 0..m.parts.len() { m.parts[i].node = "body" }; m.pivots.clear() }
+    m
+}
+/// Collar, tie, glasses, a watch chain, a pen behind the ear, and the umbrella he has carried since the water came.
+priv fn pell_things(mut m: Model, w: Who) {
+    let cf = Clay { k: .Coat, w, s: 1.0 }; let y0 = w.sh; let sh = sheet(8u64, 10u64, false, 60.0, |u, t| { let hw = 0.086 * (1.0 - t) + 0.004; let x = (u * 2.0 - 1.0) * hw; let y = y0 + 0.062 - 0.332 * t; let (o, n) = hit(cf, x, y, 1.0); o.add(v(0.0, 0.0, 0.0035)) }); let front = mesh(); put(mut front, sh, at(0.0, 0.0, 0.0)); for i in 0..front.normals.len() { if front.normals[i].z < 0.0 { front.normals[i] = front.normals[i].mul(-1.0) } }
+    let k = 0u64; while k + 2 < front.indices.len() { let a = front.positions[front.indices[k].to_u64()]; let b = front.positions[front.indices[k + 1].to_u64()]; let c = front.positions[front.indices[k + 2].to_u64()]; if b.sub(a).cross(c.sub(a)).z < 0.0 { let t = front.indices[k]; front.indices[k] = front.indices[k + 1]; front.indices[k + 1] = t }; k += 3 }
+    m.add("body", "cloth_white", move front)
+    m.add("body", "cloth_white", moved(lathe([p(0.063, -0.03), p(0.068, -0.03), p(0.0690, 0.020), p(0.0660, 0.030), p(0.0620, 0.028), p(0.0615, -0.03)], 26u32), at(0.0, w.neck + 0.020, 0.000)))
+    let tie = mesh(); let (o, n) = hit(cf, 0.0, y0 + 0.010, 1.0); put(mut tie, bloodshot.Mesh3D.slab_segs(v(0.034, 0.036, 0.022), 0.008, 3), turn(v(1.0, 0.0, 0.0), -14.0, o.add(v(0.0, 0.012, 0.012)))); let kk: Vec<bloodshot.Sweep3D> = []; for i in 0..6 { let t = i.to_f32() / 5.0; let (q, qn) = hit(cf, 0.0, y0 + 0.002 - 0.24 * t, 1.0); kk.push(bloodshot.section3d(q.add(v(0.0, 0.0, 0.010)), 0.011 + 0.012 * t, 0.0050)) }; tie.sweep(kk.view_of(), v(1.0, 0.0, 0.0), 8u64, 3u64); m.dyed("body", "canvas_red", move tie, |q, n| if sn((q.y + q.x) * 170.0) > 0.35 { ink(0xE8D8B0, 0.7) } else { ink(0x2A1014, 0.35) })
+    buttons(mut m, w, "rubber", 0.0130, 3u64, 0.0, w.hem + 0.16, w.sh - 0.33)
+    // round glasses: wire, and glass thin enough to see the eyes
+    let g = mesh(); for s in [-1.0f32, 1.0f32] { let ring: Vec<bloodshot.V3> = []; for i in 0..21 { let a = i.to_f32() * 0.314159; ring.push(v(EX * s + cs(a) * 0.0370, EY - 0.004 + sn(a) * 0.0360, 0.1390 - 0.10 * ab(cs(a) * 0.037 * s + EX - 0.02))) }; pipe(mut g, ring.view_of(), 0.0029, 0.0029, 7u64, 1u64); pipe(mut g, [v(0.0835 * s, EY + 0.002, 0.1330), v(0.1080 * s, EY + 0.004, 0.0900), v(0.1240 * s, EY + 0.008, 0.0), v(0.1200 * s, EY - 0.004, -0.022)], 0.0027, 0.0022, 6u64, 4u64) }
+    pipe(mut g, [v(-0.0110, EY + 0.004, 0.1390), v(0.0, EY + 0.012, 0.1500), v(0.0110, EY + 0.004, 0.1390)], 0.0028, 0.0028, 7u64, 4u64); m.add("head", "gold", moved(g, heady(w)))
+    let pn = mesh(); cone(mut pn, v(-0.1310, 0.150, -0.050), v(-0.1270, 0.176, 0.070), 0.0046, 0.0046, 8u64); cone(mut pn, v(-0.1270, 0.176, 0.070), v(-0.1265, 0.180, 0.086), 0.0046, 0.0010, 8u64); m.add("head", "paint_red", moved(pn, heady(w)))
+    let ch = mesh(); let cp: Vec<bloodshot.V3> = []; for i in 0..7 { let t = i.to_f32() / 6.0; let (q, qn) = hit(cf, 0.014 + 0.085 * t, y0 - 0.40 - 0.030 * sn(t * 3.14), 1.0); cp.push(q.add(qn.mul(0.004))) }; pipe(mut ch, cp.view_of(), 0.0036, 0.0036, 6u64, 3u64); m.add("body", "gold", move ch)
+    // the umbrella hangs from his right hand
+    let h = wrist(w); let o = v(-w.sw - h.x + 0.022, w.sh + h.y - 0.128, h.z + 0.010); let top = o.y + 0.020; let foot = 0.045
+    let um = mesh(); let pr: Vec<bloodshot.Profile3D> = []; pr.push(p(0.0, 0.0)); for (r, t) in [(0.009f32, 0.0f32), (0.016f32, 0.05f32), (0.027f32, 0.35f32), (0.036f32, 0.70f32), (0.040f32, 0.86f32), (0.030f32, 0.90f32), (0.041f32, 0.96f32), (0.036f32, 1.0f32), (0.0f32, 1.0f32)] { pr.push(p(r, t * (top - 0.135 - foot))) }; let cone0 = lathe(pr.view_of(), 32u32)
+    put(mut um, bend(cone0, 50.0, |q| { let a = at2(q.x, q.z); let r = v(q.x, 0.0, q.z).length(); let tw = a + q.y * 5.0; let kk = 1.0 + 0.20 * ab(sn(tw * 4.0)) - 0.10; v(sn(a) * r * kk, q.y, cs(a) * r * kk) }), at(o.x, foot, o.z)); m.dyed("armR", "cloth_dark", move um, |q, n| ink(0x0E0E12, 0.45 + 0.25 * sn(q.y * 60.0)))
+    let sf = mesh(); cone(mut sf, v(o.x, foot - 0.040, o.z), v(o.x, foot + 0.020, o.z), 0.0040, 0.0070, 10u64); put(mut sf, lathe([p(0.0425, 0.0), p(0.0445, 0.002), p(0.0445, 0.012), p(0.0425, 0.014)], 20u32), at(o.x, foot + (top - 0.135 - foot) * 0.885, o.z)); m.add("armR", "brass", move sf)
+    let hd = mesh(); pipe(mut hd, [v(o.x, top - 0.16, o.z), v(o.x, top - 0.02, o.z), v(o.x, top + 0.030, o.z), v(o.x, top + 0.066, o.z + 0.018), v(o.x, top + 0.070, o.z + 0.052), v(o.x, top + 0.040, o.z + 0.074), v(o.x, top + 0.012, o.z + 0.072)], 0.0085, 0.0095, 10u64, 5u64); m.add("armR", "wood_new", move hd)
+}
+
+// ------------------------------------------------------------------ the cat
+priv fn cat_body(q: bloodshot.V3) -> f32 {
+    let m = side(q); let fur = 0.0018 * sn(q.y * 150.0 + 3.0 * sn(q.x * 60.0 + q.z * 50.0)) * sn(q.x * 130.0 + q.z * 140.0)
+    let d = ell(q, v(0.0, 0.092, -0.070), v(0.098, 0.094, 0.110)); d = un(d, ell(q, v(0.0, 0.180, -0.012), v(0.070, 0.115, 0.078)), 0.055); d = un(d, ell(q, v(0.0, 0.225, 0.028), v(0.056, 0.080, 0.050)), 0.040); d = un(d, cap(q, v(0.0, 0.24, 0.020), v(0.0, 0.305, 0.034), 0.050, 0.044), 0.030)
+    d = un(d, ell(m, v(0.076, 0.076, -0.040), v(0.040, 0.066, 0.078)), 0.022)
+    d = un(d, cap(m, v(0.036, 0.170, 0.052), v(0.030, 0.026, 0.074), 0.030, 0.0190), 0.018); d = un(d, ell(m, v(0.030, 0.0170, 0.088), v(0.0225, 0.0175, 0.032)), 0.012)
+    d = un(d, ell(m, v(0.088, 0.0190, 0.026), v(0.0250, 0.0185, 0.052)), 0.016)
+    for s in [-0.0075f32, 0.0075f32] { d = cut(d, -cap(m, v(0.030 + s, 0.020, 0.124), v(0.030 + s, 0.004, 0.110), 0.0016, 0.0020), 0.005); d = cut(d, -cap(m, v(0.088 + s, 0.022, 0.082), v(0.088 + s, 0.004, 0.070), 0.0016, 0.0020), 0.005) }
+    cut(d, -(q.y - 0.001), 0.006) + fur
+}
+priv fn cat_head(q: bloodshot.V3) -> f32 {
+    let m = side(q); let fur = 0.0011 * sn(q.y * 210.0 + 3.0 * sn(q.x * 90.0)) * sn(q.x * 190.0 + q.z * 170.0)
+    let d = ell(q, v(0.0, 0.052, 0.022), v(0.071, 0.060, 0.061)); d = un(d, ell(m, v(0.044, 0.036, 0.034), v(0.032, 0.028, 0.034)), 0.020)
+    d = un(d, ell(m, v(0.0140, 0.0290, 0.0760), v(0.0190, 0.0150, 0.0180)), 0.010); d = un(d, ell(q, v(0.0, 0.0160, 0.0700), v(0.0160, 0.0105, 0.0150)), 0.010); d = un(d, cap(q, v(0.0, 0.064, 0.074), v(0.0, 0.044, 0.088), 0.013, 0.0085), 0.012)
+    d = cut(d, -cap(m, v(0.0290, 0.0570, 0.0660), v(0.0320, 0.0575, 0.1020), 0.0160, 0.0140), 0.004); let c = m.sub(v(0.0290, 0.0570, 0.0650)); let ball = c.length(); d = un(d, mx(ball - 0.0212, -mn(c.y + 0.0100, 0.0095 + 0.20 * c.x - c.y)), 0.004); d = cut(d, -(ball - 0.0160), 0.001)
+    // ears: thin, cupped, one of them has been in a fight
+    let e = m.sub(v(0.0440, 0.092, 0.014)); let lean = v(e.x * 0.94 - e.y * 0.24, e.y * 0.94 + e.x * 0.24, e.z); let ear = mx(ab(lean.z + 9.0 * lean.x * lean.x) - 0.0062, ab(lean.x) - 0.034 * (1.0 - (lean.y + 0.02) / 0.078)); ear = mx(ear, -(lean.y + 0.022)) * 0.85 - 0.0022; if q.x > 0.0 { ear = cut(ear, -(lean.sub(v(-0.016, 0.026, 0.0)).length() - 0.0085), 0.002) }
+    d = un(d, ear, 0.010); d = cut(d, -cap(q, v(0.0, 0.0365, 0.0960), v(0.0, 0.0280, 0.0930), 0.0010, 0.0014), 0.003)
+    un(d, cap(q, v(0.0, -0.020, -0.012), v(0.0, 0.030, 0.0), 0.040, 0.046), 0.022) + fur
+}
+priv fn cat_tail(q: bloodshot.V3) -> f32 { let fur = 0.0022 * sn(q.x * 120.0 + q.z * 130.0) * sn(q.y * 160.0 + q.x * 70.0); curl(q, [v(0.0, 0.040, -0.150), v(0.020, 0.028, -0.205), v(0.085, 0.024, -0.215), v(0.150, 0.026, -0.150), v(0.172, 0.036, -0.060), v(0.178, 0.070, 0.010), v(0.182, 0.125, 0.030)], [0.022f32, 0.0235f32, 0.0240f32, 0.0240f32, 0.0230f32, 0.0210f32, 0.0130f32], 22u64) + fur }
+priv fn ginger(q: bloodshot.V3, belly: f32) -> u32 {
+    if belly > 0.5 { return ink(0xF6EAD6, 0.93) }
+    let s = sn(q.y * 78.0 + 6.0 * ab(q.x) * 6.0 + 2.2 * sn(q.z * 21.0) + 0.8 * fuzz(q, 40.0)); if s > 0.45 { ink(0xA8501A, 0.94) } else if s > 0.25 { ink(0xC46A28, 0.94) } else { ink(0xE08E42, 0.94) }
+}
+priv fn cat() -> Model {
+    let m = model("cat"); let w = HERO; let H = at(0.0, 0.292, 0.036)
+    m.dyed("body", "feather_grey", cl(.CatBody, w, 1.0, v(-0.135, -0.004, -0.19), v(0.135, 0.365, 0.130), 0.0046, 5200u64, false), |q, n| ginger(q, if (q.z > 0.030 + 0.35 * ab(q.x) && q.y > 0.13 && ab(q.x) < 0.040 && n.z > 0.2) || q.y < 0.030 { 1.0 } else { 0.0 }))
+    m.dyed("head", "feather_grey", moved(cl(.CatHead, w, 1.0, v(-0.095, -0.065, -0.060), v(0.095, 0.165, 0.110), 0.0026, 5000u64, false), H), |q0, n| { let q = q0.sub(v(0.0, 0.292, 0.036)); let a = ab(q.x); if q.z > 0.058 && q.y < 0.040 + 0.012 * ramp(0.02, 0.0, a) { return ink(0xF8EEDC, 0.95) }; if q.y > 0.103 && a > 0.028 && n.z > 0.45 && q.z > 0.004 { return ink(0xE8A898, 0.9) }; let s = if q.y > 0.066 && a < 0.034 && q.z > 0.0 { sn(q.x * 330.0 + 1.57) } else { sn(q.y * 150.0 - a * 110.0) }; if s > 0.45 { ink(0xA8501A, 0.94) } else { ink(0xE08E42, 0.94) } })
+    m.dyed("tail", "feather_grey", cl(.CatTail, w, 1.0, v(-0.035, -0.004, -0.250), v(0.220, 0.150, 0.065), 0.0046, 2200u64, false), |q, n| if q.y > 0.095 { ink(0xF6EAD6, 0.93) } else { let t = sn(at2(q.x - 0.03, q.z + 0.09) * 17.0 + q.y * 70.0); if t > 0.3 { ink(0xA8501A, 0.94) } else { ink(0xE08E42, 0.94) } })
+    for s in [-1.0f32, 1.0f32] { m.dyed("head", "eye", moved(zone(0.0178, 0.10, 1.6, 6u64, 1.0), turn(v(0.0, 1.0, 0.0), 10.0 * s, v(0.0290 * s, 0.0570 + 0.292, 0.0650 + 0.036))), |q, n| ink(if v(q.x - 0.029 * s, q.y - 0.349, 0.0).length() > 0.0128 { 0x3A3A14 } else { 0xB8D04A }, 1.0)); let pu = mesh(); put(mut pu, bloodshot.Mesh3D.icosphere(1.0, 2u32), bloodshot.Transform3D { x: v(0.0042, 0.0, 0.0), y: v(0.0, 0.0100, 0.0), z: v(0.0, 0.0, 0.0030), origin: v(0.0290 * s + 0.0028 * s, 0.349, 0.1010 + 0.0160) }); m.add("head", "eye", move pu); let gl = mesh(); put(mut gl, bloodshot.Mesh3D.icosphere(0.0020, 1u32), at(0.0290 * s + 0.0050, 0.3540, 0.1010 + 0.0170)); m.dyed("head", "eye", move gl, |q, n| ink(0xFFFFFF, 1.0)) }
+    let no = mesh(); put(mut no, bloodshot.Mesh3D.icosphere(1.0, 2u32), bloodshot.Transform3D { x: v(0.0078, 0.0, 0.0), y: v(0.0, 0.0052, 0.0), z: v(0.0, 0.0, 0.0050), origin: v(0.0, 0.292 + 0.0410, 0.036 + 0.0945) }); m.dyed("head", "eye", move no, |q, n| ink(0xD8786E, 1.0))
+    let wh = mesh(); for s in [-1.0f32, 1.0f32] { for i in 0..3 { let k = i.to_f32() - 1.0; pipe(mut wh, [v(0.022 * s, 0.292 + 0.030 + 0.006 * k, 0.036 + 0.084), v(0.058 * s, 0.292 + 0.032 + 0.012 * k, 0.036 + 0.088), v(0.096 * s, 0.292 + 0.024 + 0.022 * k, 0.036 + 0.072)], 0.0011, 0.0004, 4u64, 3u64) } }; m.add("head", "cloth_white", move wh)
+    // a brass bell on a bit of blue
+    let co = mesh(); let cp: Vec<bloodshot.V3> = []; for i in 0..19 { let a = i.to_f32() * 0.349066; cp.push(v(sn(a) * 0.0505, 0.285 - 0.012 * cs(a), 0.030 + cs(a) * 0.0530)) }; pipe(mut co, cp.view_of(), 0.0062, 0.0062, 6u64, 1u64); m.add("body", "canvas_blue", move co); let be = mesh(); put(mut be, bloodshot.Mesh3D.icosphere(0.0125, 2u32), at(0.0, 0.260, 0.092)); m.add("body", "brass", move be)
+    m.pivot("head", 0.0, 0.300, 0.030); m.pivot("tail", 0.0, 0.042, -0.150); m
+}
+
+// ------------------------------------------------------------------ the gull
+priv fn gull_body(q: bloodshot.V3) -> f32 {
+    let m = side(q); let d = ell(v(q.x, q.y - 0.10 * (q.z + 0.02), q.z), v(0.0, 0.170, -0.020), v(0.078, 0.076, 0.165)); d = un(d, ell(q, v(0.0, 0.180, 0.070), v(0.064, 0.070, 0.080)), 0.04)
+    d = un(d, cap(q, v(0.0, 0.215, 0.110), v(0.0, 0.272, 0.150), 0.046, 0.038), 0.035); d = un(d, ell(q, v(0.0, 0.290, 0.165), v(0.042, 0.042, 0.054)), 0.020)
+    d = un(d, ell(m, v(0.028, 0.110, -0.010), v(0.026, 0.034, 0.030)), 0.016)
+    let tl = mx(ab(q.y - 0.150 - 0.10 * (q.z + 0.16)) - 0.0060, mx(m.x - 0.040 - 0.20 * mx(0.0, -q.z - 0.15), mx(-(q.z + 0.305 - 0.15 * m.x), q.z + 0.10))); un(d, tl, 0.022) + 0.0016 * sn(q.z * 95.0 + 3.0 * sn(m.x * 70.0)) * sn(m.x * 110.0 + q.y * 60.0) * ramp(0.10, -0.05, q.z)
+}
+priv fn bow(s: f32, t: f32) -> bloodshot.V3 { v(s * (0.045 + 0.62 * t), 0.215 + 0.075 * sn(t * 2.5) - 0.045 * t * t, 0.045 + 0.055 * sn(t * 3.1) - 0.115 * t * t) }
+priv fn blade(a: bloodshot.V3, d: bloodshot.V3, sd: bloodshot.V3, wide: f32, uu: f32, vv: f32) -> bloodshot.V3 { let ww = wide * std.f32.pow(mx(0.0, sn(3.14159 * std.f32.pow(mn(1.0, 0.10 + 0.90 * uu), 0.70))), 0.55) * (if uu > 0.98 { 0.15 } else { 1.0 }); let x = vv * 2.0 - 1.0; a.add(d.mul(uu)).add(sd.mul(x * ww * 0.5)).add(v(0.0, -0.10 * ww * x * x - 0.06 * d.length() * uu * uu, 0.0)) }
+/// One feather from a to b: a thin leaf, arched across, seen from both sides.
+priv fn leaf(mut g: bloodshot.Mesh3D, a: bloodshot.V3, b: bloodshot.V3, wide: f32) {
+    let d = b.sub(a); let sd = v(0.0, 1.0, 0.0).cross(d.unit()).unit(); let nu = 6u64; let nv = 2u64
+    for j in 0..nu { for i in 0..nv { let u0 = j.to_f32() / nu.to_f32(); let u1 = (j + 1).to_f32() / nu.to_f32(); let v0 = i.to_f32() / nv.to_f32(); let v1 = (i + 1).to_f32() / nv.to_f32(); let p0 = blade(a, d, sd, wide, u0, v0); let p1 = blade(a, d, sd, wide, u1, v0); let p2 = blade(a, d, sd, wide, u1, v1); let p3 = blade(a, d, sd, wide, u0, v1); let e = v(0.0, -0.0010, 0.0); flat3(mut g, p0, p1, p2); flat3(mut g, p0, p2, p3); flat3(mut g, p0.add(e), p2.add(e), p1.add(e)); flat3(mut g, p0.add(e), p3.add(e), p2.add(e)) } }
+}
+priv fn gull() -> Model {
+    let m = model("gull"); m.dyed("body", "feather_white", cl(.GullBody, HERO, 1.0, v(-0.10, 0.06, -0.32), v(0.10, 0.345, 0.235), 0.0052, 4600u64, false), |q, n| { if q.y > 0.195 && q.z < 0.075 && q.z > -0.19 && n.y > 0.25 { return ink(0x8E98A2, 0.92) }; if q.z < -0.275 { return ink(0x2A2C30, 0.8) }; ink(0xB8B4A8, 0.18 * ramp(0.1, -0.8, n.y)) })
+    let bk = mesh(); let kk: Vec<bloodshot.Sweep3D> = [bloodshot.section3d(v(0.0, 0.282, 0.206), 0.0150, 0.0165), bloodshot.section3d(v(0.0, 0.281, 0.232), 0.0110, 0.0135), bloodshot.section3d(v(0.0, 0.279, 0.258), 0.0075, 0.0110), bloodshot.section3d(v(0.0, 0.270, 0.276), 0.0045, 0.0070), bloodshot.section3d(v(0.0, 0.261, 0.281), 0.0015, 0.0025)]; bk.sweep(kk.view_of(), v(1.0, 0.0, 0.0), 10u64, 3u64); m.dyed("body", "beak", move bk, |q, n| if q.z > 0.248 && q.y < 0.274 { ink(0xC83A22, 0.9) } else if ab(q.y - 0.277) < 0.002 { ink(0x6A3A10, 0.7) } else { 0u32 })
+    let ey = mesh(); let pu = mesh(); for s in [-1.0f32, 1.0f32] { put(mut ey, bloodshot.Mesh3D.icosphere(0.0088, 2u32), at(0.0335 * s, 0.300, 0.186)); put(mut pu, bloodshot.Mesh3D.icosphere(0.0052, 2u32), at(0.0378 * s, 0.301, 0.1885)) }; m.dyed("body", "eye", move ey, |q, n| ink(0xF0D050, 1.0)); m.add("body", "eye", move pu)
+    // a frown. They are born with it.
+    let fb = mesh(); for s in [-1.0f32, 1.0f32] { pipe(mut fb, [v(0.0230 * s, 0.306, 0.206), v(0.0370 * s, 0.3105, 0.188), v(0.0350 * s, 0.3130, 0.168)], 0.0045, 0.0030, 6u64, 3u64) }; m.add("body", "feather_white", move fb)
+    let lg = mesh(); for s in [-1.0f32, 1.0f32] { let x = 0.030 * s; pipe(mut lg, [v(x, 0.100, -0.010), v(x, 0.055, -0.016), v(x, 0.010, 0.002)], 0.0065, 0.0052, 7u64, 3u64); for a in [-0.45f32, 0.0f32, 0.45f32] { pipe(mut lg, [v(x, 0.010, 0.002), v(x + sn(a) * 0.030, 0.008, 0.002 + cs(a) * 0.030), v(x + sn(a) * 0.058, 0.004, 0.002 + cs(a) * 0.058)], 0.0050, 0.0030, 6u64, 2u64) }; pipe(mut lg, [v(x, 0.010, 0.0), v(x, 0.006, -0.018)], 0.0045, 0.0025, 6u64, 1u64); for (a, b) in [(-0.45f32, 0.0f32), (0.0f32, 0.45f32)] { let c = v(x, 0.010, 0.004); let e = v(x + sn(a) * 0.052, 0.005, 0.002 + cs(a) * 0.052); let f = v(x + sn(b) * 0.052, 0.005, 0.002 + cs(b) * 0.052); flat3(mut lg, c, e, f); flat3(mut lg, c, f, e) } }; m.dyed("body", "beak", move lg, |q, n| ink(0xE89A88, 0.7))
+    // wings: an arm, then feathers laid like slates, each a thin leaf with a spine
+    for (nm, s) in [("wingL", 1.0f32), ("wingR", -1.0f32)] {
+        let o = mesh(); let root = v(0.050 * s, 0.215, 0.030)
+        let arm: Vec<bloodshot.Sweep3D> = []; for i in 0..8 { let t = i.to_f32() / 7.0; let c = bow(s, t * 0.97); arm.push(bloodshot.section3d(v(c.x, c.y, c.z - 0.016 * (1.0 - t)), 0.034 * (1.0 - 0.80 * t) + 0.003, 0.0145 * (1.0 - 0.75 * t) + 0.002)) }; o.sweep(arm.view_of(), v(0.0, 0.0, 1.0), 10u64, 3u64); m.dyed(nm, "feather_white", move o, |q, n| if n.y > -0.2 { ink(0x8E98A2, 0.92) } else { 0u32 })
+        let prim = mesh(); let sec = mesh(); let cov = mesh()
+        for i in 0..9 { let t = i.to_f32() / 8.0; let c = bow(s, 0.62 + 0.36 * t); let l = 0.17 + 0.075 * sn(t * 2.2); let a = 0.30 + 1.05 * t; leaf(mut prim, c.add(v(0.0, -0.0016 * t, 0.0)), c.add(v(s * sn(a) * l, -0.004, -cs(a) * l)), 0.034) }
+        for i in 0..13 { let t = i.to_f32() / 12.0; let c = bow(s, 0.02 + 0.62 * t); let a = -0.10 + 0.42 * t; let l = 0.155 + 0.015 * sn(t * 6.0); leaf(mut sec, c.add(v(0.0, -0.002, 0.0)), c.add(v(s * sn(a) * l, -0.010, -cs(a) * l)), 0.056) }
+        for i in 0..15 { let t = i.to_f32() / 14.0; let c = bow(s, 0.02 + 0.88 * t); let a = -0.05 + 0.55 * t; let l = 0.088 - 0.030 * t; leaf(mut cov, c.add(v(0.0, 0.0085 - 0.004 * t, 0.006)), c.add(v(s * sn(a) * l, 0.0050, -cs(a) * l)), 0.052) }
+        let g1 = prim.creased_normals(40.0); let g2 = sec.creased_normals(40.0); let g3 = cov.creased_normals(40.0)
+        m.dyed(nm, "feather_white", move g1, |q, n| { let r = v(q.x, 0.0, q.z).length(); let t = (ab(q.x) - 0.045) / 0.62; let tip = ramp(0.60, 0.74, r); let spot = r > 0.795 && r < 0.825; if spot { ink(0xF4F0E6, 0.9) } else if n.y > 0.0 { ink(if tip > 0.5 { 0x202226 } else { 0x8E98A2 }, 0.92) } else { ink(0x303236, 0.75 * tip) } })
+        m.dyed(nm, "feather_white", move g2, |q, n| if n.y > 0.0 && q.z > -0.085 + 0.02 * ab(q.x) { ink(0x98A2AC, 0.92) } else { 0u32 }); m.dyed(nm, "feather_white", move g3, |q, n| if n.y > 0.0 { ink(0x858F9A, 0.92) } else { 0u32 })
+        m.pivot(nm, root.x, root.y, root.z)
+    }
+    m
+}
+
+// ------------------------------------------------------------------ the boat
+/// The skin of the hull. s: 0 at the transom to 1 at the stem. t: 0 at the keel to 1 at the gunwale. z is for the +Z side.
+priv fn hull(s: f32, t: f32) -> bloodshot.V3 {
+    let beam = if s < 0.42 { 0.70 - 0.20 * std.f32.pow((0.42 - s) / 0.42, 1.8) } else { 0.70 * std.f32.pow(mx(0.0, 1.0 - std.f32.pow((s - 0.42) / 0.58, 2.35)), 0.86) }
+    let top = 0.545 + 0.085 * std.f32.pow(mx(0.0, (0.42 - s) / 0.42), 1.7) + 0.225 * std.f32.pow(mx(0.0, (s - 0.42) / 0.58), 1.9); let keel = 0.062 + 0.030 * std.f32.pow(mx(0.0, (0.35 - s) / 0.35), 2.0) + 0.24 * std.f32.pow(mx(0.0, (s - 0.70) / 0.30), 2.8)
+    let a = t * 1.5707963; let sharp = ramp(0.45, 1.0, s); let u = std.f32.pow(sn(a), 0.80 + 0.35 * sharp); let h = std.f32.pow(1.0 - cs(a), 0.86 + 0.02 * sharp)
+    v(-1.72 + 3.36 * s + (0.16 * sharp - 0.06 * (1.0 - s) * ramp(0.3, 0.0, s)) * t, keel + (top - keel) * (h * (1.0 - 0.25 * sharp) + t * 0.25 * sharp), beam * u)
+}
+priv fn hull_n(s: f32, t: f32) -> bloodshot.V3 { let e = 0.01; let a = hull(mn(1.0, s + e), t).sub(hull(mx(0.0, s - e), t)); let b = hull(s, mn(1.0, t + e)).sub(hull(s, mx(0.0, t - e))); a.cross(b).unit() }
+/// A strip of wood along the hull: a four-cornered section swept from the transom to the stem, both sides.
+priv fn flip(q: bloodshot.V3, sd: f32) -> bloodshot.V3 { v(q.x, q.y, q.z * sd) }
+priv fn strake(mut o: bloodshot.Mesh3D, n: u64, s0: f32, s1: f32, sec: (f32) -> [bloodshot.V3; 5]) {
+    for sd in [1.0f32, -1.0f32] {
+        for i in 0..n {
+            let a = sec(s0 + (s1 - s0) * i.to_f32() / n.to_f32()); let b = sec(s0 + (s1 - s0) * (i + 1).to_f32() / n.to_f32())
+            for k in 0..5 { let j = (k + 1) % 5; if sd < 0.0 { flat3(mut o, flip(a[k], sd), flip(b[k], sd), flip(b[j], sd)); flat3(mut o, flip(a[k], sd), flip(b[j], sd), flip(a[j], sd)) } else { flat3(mut o, flip(a[k], sd), flip(b[j], sd), flip(b[k], sd)); flat3(mut o, flip(a[k], sd), flip(a[j], sd), flip(b[j], sd)) } }
+        }
+        let a = sec(s0); let b = sec(s1); for k in 1..4 { if sd < 0.0 { flat3(mut o, flip(a[0], sd), flip(a[k], sd), flip(a[k + 1], sd)); flat3(mut o, flip(b[0], sd), flip(b[k + 1], sd), flip(b[k], sd)) } else { flat3(mut o, flip(a[0], sd), flip(a[k + 1], sd), flip(a[k], sd)); flat3(mut o, flip(b[0], sd), flip(b[k], sd), flip(b[k + 1], sd)) } }
+    }
+}
+priv fn boat() -> Model {
+    let m = model("boat"); let N = 8u64; let th = 0.017
+    for i in 0..N {
+        let t0 = mx(0.0, i.to_f32() / N.to_f32() - 0.012); let t1 = (i + 1).to_f32() / N.to_f32() + 0.012; if i == N - 1 { t1 = 1.0 }; let g = mesh()
+        strake(mut g, 34u64, 0.0, 0.992, |s| { let a = hull(s, t0); let b = hull(s, t1); let na = hull_n(s, mx(0.02, t0)); let nb = hull_n(s, mn(0.98, t1)); let up = b.sub(a).unit(); [a.add(na.mul(0.002)), b.sub(nb.mul(th * 0.55)), b.add(nb.mul(th * 0.42)), a.add(na.mul(th + 0.002)).add(up.mul(0.006)), a.add(na.mul(th - 0.004))] })
+        let sh = g.creased_normals(32.0); let mat = if i == N - 1 { "paint_white" } else if i < 3 { "paint_red" } else { "paint_teal" }
+        m.dyed("body", mat, move sh, |q, n| {
+            let out = n.z * q.z > 0.004 || (n.y < -0.2 && q.y < 0.3); let inside = n.z * q.z < -0.002 || (n.y > 0.35 && q.y < 0.45)
+            if inside && !(q.y > 0.5 && n.y > 0.8) { return ink(if fuzz(v(q.x * 0.6, q.y * 3.0, q.z * 3.0), 11.0) > 0.1 { 0x9A6C40 } else { 0x7C5430 }, 0.96) }
+            let wear = fuzz(v(q.x * 1.0, q.y * 5.0, q.z * 2.0), 9.0) + 0.6 * fuzz(v(q.x * 2.0, q.y * 9.0, q.z), 23.0); if wear > 0.80 { return ink(0x8A6A48, 0.72) }
+            if q.y < 0.235 && q.y > 0.14 { return ink(0x5C6B3A, 0.30 + 0.35 * mx(0.0, fuzz(q, 19.0))) }
+            let run = fuzz(v(q.x * 5.0, q.y * 0.4, 0.0), 12.0); ink(0x2A2A20, 0.10 + 0.16 * mx(0.0, run) + 0.22 * ramp(0.30, 0.10, q.y)) })
+    }
+    // backbone: keel, stem, the transom and its knee
+    let k = mesh(); let kp: Vec<bloodshot.V3> = []; for i in 0..19 { let s = i.to_f32() / 18.0; let q = hull(s, 0.0); kp.push(v(q.x, q.y - 0.020, 0.0)) }; for i in 1..6 { let q = hull(1.0, i.to_f32() / 5.0); kp.push(v(q.x + 0.014, q.y + 0.004, 0.0)) }; let top = hull(1.0, 1.0); kp.push(v(top.x + 0.022, top.y + 0.055, 0.0)); let ks: Vec<bloodshot.Sweep3D> = []; for q in kp { ks.push(bloodshot.section3d(q, 0.026, 0.036)) }; k.sweep(ks.view_of(), v(0.0, 0.0, 1.0), 8u64, 1u64)
+    bar(mut k, v(-1.70, 0.012, -0.018), v(1.02, 0.060, 0.018), 0.006); m.dyed("body", "wood_dark", move k, |q, n| ink(if q.y > 0.5 { 0xC49A62 } else { 0x3E4A2A }, if q.y > 0.5 { 0.35 } else { 0.35 }))
+    let tp: Vec<bloodshot.Point2> = []; let tn = 14u64; for i in 0..(tn + 1) { let q = hull(0.0, i.to_f32() / tn.to_f32()); tp.push(pt(q.z, q.y)) }; let crown = 0.055; for i in 1..8 { let u = i.to_f32() / 8.0; let q = hull(0.0, 1.0); tp.push(pt(q.z * (1.0 - 2.0 * u), q.y + crown * sn(u * 3.14159))) }; for i in 0..tn { let q = hull(0.0, (tn - i).to_f32() / tn.to_f32()); tp.push(pt(-q.z, q.y)) }
+    let tr = mesh(); put(mut tr, slab(tp.view_of(), 0.036, 0.006), bloodshot.Transform3D { x: v(0.0, 0.0, 1.0), y: v(-0.09, 1.0, 0.0), z: v(-1.0, 0.0, 0.0), origin: v(-1.700, 0.0, 0.0) }); m.dyed("body", "wood_new", move tr, |q, n| ink(if n.x < -0.5 { 0x8A4A22 } else { 0x6A4628 }, 0.45 + 0.30 * ramp(0.30, 0.10, q.y) + 0.15 * fuzz(v(q.x, q.y * 6.0, q.z), 12.0)))
+    // gunwales, rubbing strake and inwale
+    let gw = mesh(); strake(mut gw, 40u64, 0.0, 0.995, |s| { let q = hull(s, 1.0); let n = hull_n(s, 0.97); let h = v(n.x, 0.0, n.z).unit(); let y = v(0.0, 1.0, 0.0); let c = q.add(v(0.0, 0.004, 0.0)); [c.add(h.mul(-0.030)).add(y.mul(-0.006)), c.add(h.mul(-0.030)).add(y.mul(0.020)), c.add(h.mul(0.026)).add(y.mul(0.020)), c.add(h.mul(0.036)).add(y.mul(0.008)), c.add(h.mul(0.030)).add(y.mul(-0.022))] }); m.dyed("body", "wood_new", gw.creased_normals(35.0), |q, n| { let w0 = fuzz(v(q.x, q.y * 2.0, q.z * 2.0), 14.0); if w0 > 0.35 { ink(0xE0C49A, 0.35) } else { ink(0x6A4022, 0.36 + 0.2 * w0) } })
+    let rb = mesh(); strake(mut rb, 34u64, 0.0, 0.985, |s| { let q = hull(s, 0.865); let n = hull_n(s, 0.865); let y = v(0.0, 1.0, 0.0); [q.add(y.mul(-0.013)), q.add(y.mul(0.013)), q.add(n.mul(0.030)).add(y.mul(0.010)), q.add(n.mul(0.034)), q.add(n.mul(0.030)).add(y.mul(-0.010))] }); m.dyed("body", "rope", rb.creased_normals(50.0), |q, n| ink(0x5A4428, 0.15 + 0.35 * mx(0.0, sn(q.x * 190.0 + q.y * 60.0))))
+    // steamed ribs
+    let ri = mesh(); for i in 0..11 { let s = 0.055 + 0.078 * i.to_f32(); for sd in [1.0f32, -1.0f32] { let kk: Vec<bloodshot.Sweep3D> = []; for j in 0..9 { let t = 0.03 + 0.94 * j.to_f32() / 8.0; let q = hull(s, t).sub(hull_n(s, t).mul(0.014)); kk.push(bloodshot.section3d(v(q.x, q.y, q.z * sd), 0.0165, 0.0095)) }; ri.sweep(kk.view_of(), v(1.0, 0.0, 0.0), 6u64, 1u64) } }; m.dyed("body", "wood_new", move ri, |q, n| ink(0x7A4E2A, 0.45 + 0.35 * ramp(0.25, 0.08, q.y)))
+    // floor boards: laid fore and aft, with a gap to see the bilge through
+    let fl = mesh(); let fy = 0.158; for i in 0..7 { let z = (i.to_f32() - 3.0) * 0.112; let e = ab(i.to_f32() - 3.0); let x0 = -1.50 + 0.10 * e; let x1 = 1.02 - 0.20 * e; let j = 0.004 * (rnd(i + 11) - 0.5); bar(mut fl, v(x0 + 0.03 * rnd(i), fy - 0.010 + j, z - 0.050), v(x1 - 0.05 * rnd(i + 5), fy + 0.010 + j, z + 0.050), 0.004) }; m.dyed("body", "wood_grey", dice(fl, 0.30), |q, n| { let i = ((q.z + 0.392) / 0.112).to_u64(); ink(if rnd(i * 3) > 0.5 { 0x6E5438 } else { 0xA88A60 }, 0.30 + 0.25 * rnd(i) + 0.25 * mx(0.0, fuzz(q, 9.0))) })
+    let bt = mesh(); for x in [-1.15f32, -0.45f32, 0.25f32, 0.80f32] { let hz = hull((x + 1.72) / 3.36, 0.44).z - 0.04; bar(mut bt, v(x - 0.030, fy - 0.036, -hz), v(x + 0.030, fy - 0.009, hz), 0.005) }; m.dyed("body", "wood_dark", move bt, |q, n| 0u32)
+    // thwarts and the stern sheets, on their risers, with knees
+    let tw = mesh(); let kn = mesh(); let ty = 0.400
+    for (x, wd) in [(-0.78f32, 0.22f32), (0.86f32, 0.20f32)] { let s = (x + 1.72) / 3.36; let t = 0.70f32; for n0 in 0..14 { let q = hull(s, 0.3 + 0.05 * n0.to_f32()); if q.y < ty { t = 0.3 + 0.05 * n0.to_f32() } }; let hz = hull(s, t).z - 0.006; bar(mut tw, v(x - wd * 0.5, ty - 0.014, -hz), v(x + wd * 0.5, ty + 0.014, hz), 0.007)
+        for sd in [1.0f32, -1.0f32] { for dx in [-0.35f32, 0.35f32] { let e = hull(s, 0.97); let kk = slab([pt(0.0, 0.0), pt(0.15, 0.0), pt(0.135, 0.018), pt(0.070, 0.040), pt(0.040, 0.075), pt(0.022, e.y - ty - 0.030), pt(0.0, e.y - ty - 0.020)], 0.026, 0.004); put(mut kn, kk, bloodshot.Transform3D { x: v(0.0, 0.0, -sd), y: v(0.0, 1.0, 0.08), z: v(sd, 0.0, 0.0), origin: v(x + dx * wd, ty + 0.013, (hz - 0.004) * sd) }) } } }
+    let sp: Vec<bloodshot.Point2> = []; for i in 0..7 { let x = -1.665 + 0.40 * i.to_f32() / 6.0; let z = 0.46f32; let s = (x + 1.72) / 3.36; for n0 in 0..20 { let q = hull(s, 0.3 + 0.03 * n0.to_f32()); if q.y < ty { z = q.z } }; sp.push(pt(x, z - 0.012)) }; let back: Vec<bloodshot.Point2> = []; for i in 0..7 { let q = sp[6 - i]; back.push(pt(q.x, -q.y)) }; for q in back { sp.push(q) }
+    put(mut tw, slab(sp.view_of(), 0.026, 0.006), bloodshot.Transform3D { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.0, -1.0), z: v(0.0, 1.0, 0.0), origin: v(0.0, ty, 0.0) })
+    m.dyed("body", "wood_new", dice(tw, 0.22), |q, n| { let w0 = fuzz(v(q.x * 3.0, q.y, q.z * 0.8), 10.0); if n.y > 0.5 && ab(q.z) < 0.22 { ink(0xE2C89C, 0.26 + 0.18 * w0) } else { ink(0x6A4022, 0.30 + 0.22 * w0) } }); m.dyed("body", "wood_dark", move kn, |q, n| ink(0x9A6A3C, 0.4))
+    let rs = mesh(); strake(mut rs, 26u64, 0.03, 0.86, |s| { let t = 0.60f32; let y0 = ty - 0.040; let lo = 0.1f32; let hi = 1.0f32; for i in 0..14 { t = (lo + hi) * 0.5; if hull(s, t).y < y0 { lo = t } else { hi = t } }; let q = hull(s, t); let n = hull_n(s, t); let y = v(0.0, 1.0, 0.0); let c = q.sub(n.mul(0.022)); [c.add(n.mul(0.010)).sub(y.mul(0.022)), c.sub(n.mul(0.012)).sub(y.mul(0.022)), c.sub(n.mul(0.012)).add(y.mul(0.016)), c.sub(n.mul(0.004)).add(y.mul(0.022)), c.add(n.mul(0.010)).add(y.mul(0.022))] }); let rs2 = mesh(); for i in 0..rs.indices.len() / 3 { let a = rs.indices[i * 3].to_u64(); let b = rs.indices[i * 3 + 1].to_u64(); let c = rs.indices[i * 3 + 2].to_u64(); flat3(mut rs2, rs.positions[a], rs.positions[c], rs.positions[b]) }; m.dyed("body", "wood_dark", rs2.creased_normals(35.0), |q, n| ink(0x9A6A3C, 0.35))
+    // breasthook at the bow, quarter knees at the stern
+    let bh = mesh(); let b0 = hull(0.985, 1.0); let b1 = hull(0.90, 1.0); put(mut bh, slab([pt(b0.x - 0.01, 0.0), pt(b1.x, b1.z - 0.022), pt(b1.x + 0.035, 0.0), pt(b1.x, -b1.z + 0.022)], 0.034, 0.005), bloodshot.Transform3D { x: v(1.0, 0.10, 0.0), y: v(0.0, 0.0, -1.0), z: v(0.0, 1.0, 0.0), origin: v(0.0, b1.y - 0.165, 0.0) }); for sd in [1.0f32, -1.0f32] { let q = hull(0.01, 1.0); put(mut bh, slab([pt(0.0, 0.0), pt(0.20, 0.0), pt(0.075, 0.055), pt(0.030, 0.17), pt(0.0, 0.19)], 0.030, 0.005), bloodshot.Transform3D { x: v(1.0, -0.06, 0.08 * sd), y: v(0.0, 0.0, -sd), z: v(0.0, sd, 0.0), origin: v(-1.690, q.y + 0.002, (q.z - 0.018) * sd) }) }; m.dyed("body", "wood_new", move bh, |q, n| ink(0x7A4826, 0.45))
+    // rowlocks
+    let rl = mesh(); let cs0 = mesh(); for x in [-0.28f32, 0.58f32] { let q = hull((x + 1.72) / 3.36, 1.0); for sd in [1.0f32, -1.0f32] { let c = v(x, q.y + 0.024, (q.z - 0.002) * sd); bar(mut cs0, v(c.x - 0.062, c.y - 0.004, c.z - 0.026), v(c.x + 0.062, c.y + 0.012, c.z + 0.026), 0.005); let u: Vec<bloodshot.V3> = []; for i in 0..11 { let a = 3.55 + i.to_f32() * 0.546; u.push(v(c.x + sn(a) * 0.036 * -1.0 , c.y + 0.066 + cs(a) * 0.040 * -1.0, c.z)) }; let w0: Vec<bloodshot.V3> = []; for i in 0..9 { let a = -2.45 + i.to_f32() * 0.6125; w0.push(v(c.x + sn(a) * 0.040, c.y + 0.070 - cs(a) * 0.044, c.z)) }; pipe(mut rl, w0.view_of(), 0.0088, 0.0088, 8u64, 2u64); rod(mut rl, v(c.x, c.y - 0.03, c.z), v(c.x, c.y + 0.030, c.z), 0.0095); put(mut rl, lathe([p(0.0, 0.0), p(0.020, 0.0), p(0.022, 0.004), p(0.016, 0.010), p(0.0, 0.011)], 14u32), at(c.x, c.y + 0.010, c.z)) } }; m.dyed("body", "brass", move rl, |q, n| ink(0x4E6A54, 0.25 + 0.3 * mx(0.0, fuzz(q, 60.0)))); m.dyed("body", "wood_dark", move cs0, |q, n| ink(0x9A6A3C, 0.3))
+    // painter: made fast to a ring in the stem, coiled on the boards forward
+    let rg = mesh(); let rx = hull(0.99, 0.72); let ring: Vec<bloodshot.V3> = []; for i in 0..17 { let a = i.to_f32() * 0.3927; ring.push(v(1.700 + 0.030 * sn(a) + 0.030, 0.560 + 0.030 * cs(a), 0.0)) }; pipe(mut rg, ring.view_of(), 0.0055, 0.0055, 7u64, 1u64); rod(mut rg, v(1.60, 0.590, 0.0), v(1.735, 0.590, 0.0), 0.0065); m.add("body", "iron", move rg)
+    let rp = mesh(); let pts: Vec<bloodshot.V3> = []; for i in 0..64 { let a = i.to_f32() * 0.5236; let turn0 = i.to_f32() / 12.0; let r = 0.135 - 0.010 * sn(turn0 * 2.6) - 0.004 * turn0; pts.push(v(0.560 + r * sn(a) * 1.05, fy + 0.026 + 0.0150 * turn0 + 0.006 * sn(a * 2.0 + turn0), 0.060 + r * cs(a))) }; pts.push(v(0.72, fy + 0.10, 0.10)); pts.push(v(0.80, 0.432, 0.06)); pts.push(v(0.92, 0.434, 0.03)); pts.push(v(1.10, 0.42, 0.01)); pts.push(v(1.34, 0.56, 0.03)); pts.push(v(1.52, 0.76, 0.03)); pts.push(v(1.66, 0.800, 0.045)); pts.push(v(1.745, 0.72, 0.030)); pts.push(v(1.742, 0.60, 0.010)); pts.push(v(1.735, 0.540, 0.0)); pipe(mut rp, pts.view_of(), 0.0125, 0.0125, 7u64, 2u64); m.dyed("body", "rope", move rp, |q, n| ink(0x5A4428, 0.10 + 0.40 * mx(0.0, sn((q.x + q.y + q.z) * 210.0))))
+    m.pivot("body", 0.0, 0.0, 0.0); m
+}
+priv fn oar_paint(q: bloodshot.V3) -> u32 { let e = fuzz(v(q.x * 2.0, q.y, 0.0), 26.0); if q.y < 0.030 + 0.012 * e || e > 0.86 { ink(0xA88458, 0.8) } else if q.y < 0.40 { if q.y > 0.27 && q.y < 0.33 { ink(0xF0E6D0, 0.92) } else { ink(0xA8362A, 0.92) } } else { ink(0x7A4A24, 0.25) } }
+priv fn oar() -> Model {
+    let m = model("oar"); let o = lathe([p(0.0, 0.62), p(0.012, 0.62), p(0.020, 0.66), p(0.0235, 0.80), p(0.0265, 1.50), p(0.0270, 1.86), p(0.0255, 2.18), p(0.0210, 2.215), p(0.0175, 2.235), p(0.0185, 2.30), p(0.0195, 2.375), p(0.0165, 2.396), p(0.0, 2.400)], 16u32)
+    m.dyed("body", "wood_new", dice(o, 0.16), |q, n| if q.y > 2.21 { ink(0xE6D0A8, 0.45) } else { ink(0x7A4A24, 0.22 + 0.20 * fuzz(v(q.x * 8.0, q.y, q.z * 8.0), 9.0)) })
+    let k: Vec<bloodshot.Sweep3D> = []; for (y, w0, d) in [(0.000f32, 0.050f32, 0.0045f32), (0.012f32, 0.068f32, 0.0060f32), (0.10f32, 0.075f32, 0.0070f32), (0.30f32, 0.070f32, 0.0085f32), (0.50f32, 0.048f32, 0.0120f32), (0.62f32, 0.028f32, 0.0170f32), (0.72f32, 0.0215f32, 0.0195f32)] { k.push(bloodshot.section3d(v(0.0, y, 0.0), w0, d)) }; let b = mesh(); b.sweep(k.view_of(), v(1.0, 0.0, 0.0), 14u64, 4u64)
+    let rib = mesh(); let rk: Vec<bloodshot.Sweep3D> = []; for (y, w0, d) in [(0.05f32, 0.004f32, 0.0070f32), (0.25f32, 0.010f32, 0.0130f32), (0.55f32, 0.018f32, 0.0185f32), (0.75f32, 0.020f32, 0.0200f32)] { rk.push(bloodshot.section3d(v(0.0, y, 0.0), w0, d)) }; rib.sweep(rk.view_of(), v(1.0, 0.0, 0.0), 10u64, 4u64)
+    m.dyed("body", "wood_new", move b, |q, n| oar_paint(q)); m.dyed("body", "wood_new", move rib, |q, n| oar_paint(q))
+    let le = mesh(); put(mut le, lathe([p(0.0275, 1.62), p(0.0320, 1.624), p(0.0325, 1.82), p(0.0370, 1.824), p(0.0375, 1.846), p(0.0320, 1.852), p(0.0275, 1.853)], 18u32), at(0.0, 0.0, 0.0)); m.dyed("body", "cloth_brown", dice(le, 0.05), |q, n| ink(0x3A2416, 0.35 + 0.2 * fuzz(q, 40.0))); let tk = mesh(); for i in 0..7 { put(mut tk, bloodshot.Mesh3D.icosphere(0.0035, 1u32), at(0.0, 1.635 + 0.030 * i.to_f32(), 0.0325)) }; let tip = mesh(); for y in [1.634f32, 1.812f32] { put(mut tk, lathe([p(0.0322, -0.004), p(0.0340, -0.003), p(0.0340, 0.003), p(0.0322, 0.004)], 18u32), at(0.0, y, 0.0)) }; m.add("body", "copper", move tk)
+    m
+}

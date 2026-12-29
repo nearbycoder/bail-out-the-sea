@@ -1,0 +1,474 @@
+/// Everything that swims, crawls or glows. Sculpted as distance fields, then carved into triangles.
+/// Swimmers have their origin in the middle of the body; the whale, seal, octopus and everything that sits on the ground at the foot.
+namespace bloodshot.bail
+
+pub fn names() -> Vec<str> { ["whale", "seal", "fish_a", "fish_a_far", "fish_b", "fish_b_far", "fish_c", "fish_c_far", "crab", "starfish", "jelly_a", "jelly_b", "angler", "squid", "octopus", "worms", "anemone", "lamp_flower", "lamp_flower_far", "ray"] }
+pub fn make(name: str) -> Option<Model> {
+    if name == "whale" { return .Some(whale()) }
+    if name == "seal" { return .Some(seal()) }
+    if name == "fish_a" { return .Some(fish(name, 0u32, false)) }; if name == "fish_a_far" { return .Some(fish(name, 0u32, true)) }
+    if name == "fish_b" { return .Some(fish(name, 1u32, false)) }; if name == "fish_b_far" { return .Some(fish(name, 1u32, true)) }
+    if name == "fish_c" { return .Some(fish(name, 2u32, false)) }; if name == "fish_c_far" { return .Some(fish(name, 2u32, true)) }
+    if name == "crab" { return .Some(crab()) }
+    if name == "starfish" { return .Some(starfish()) }
+    if name == "jelly_a" { return .Some(jelly_a()) }
+    if name == "jelly_b" { return .Some(jelly_b()) }
+    if name == "angler" { return .Some(angler()) }
+    if name == "squid" { return .Some(squid()) }
+    if name == "octopus" { return .Some(octopus()) }
+    if name == "worms" { return .Some(worms()) }
+    if name == "anemone" { return .Some(anemone()) }
+    if name == "lamp_flower" { return .Some(lamp_flower(name, false)) }; if name == "lamp_flower_far" { return .Some(lamp_flower(name, true)) }
+    if name == "ray" { return .Some(ray()) }
+    .None
+}
+
+// ------------------------------------------------------------------ shared tools
+@derive(Copy)
+pub enum Kind { Whale, WhaleBody, WhaleJaw, WhaleChin, WhaleTail, WhaleEye, WhaleFin, Seal, FishA, FishB, FishC, Crab, Star, Angler, AnglerMouth, Squid, Octo, Ray, RayWing }
+@derive(Copy)
+pub struct Beast { pub k: Kind }
+impl bloodshot.SdfField for Beast {
+    fn dist(f: Beast, q: bloodshot.V3) -> f32 {
+        match f.k {
+            .Whale => whale_skin(q),
+            .WhaleBody => whale_body(q),
+            .WhaleJaw => whale_jaw(q),
+            .WhaleChin => whale_chin(q),
+            .WhaleTail => mx(un(mx(whale_skin(q), q.z + 3.10), q.sub(v(0.0, 2.15, -3.2)).length() - 0.86, 0.02), q.z + 2.4),
+            .WhaleEye => mx(whale_skin(q), q.sub(whale_eye()).length() - 0.79),
+            .WhaleFin => whale_fin(q),
+            .Seal => seal_skin(q),
+            .FishA => fish_skin(q, 0u32), .FishB => fish_skin(q, 1u32), .FishC => fish_skin(q, 2u32),
+            .Crab => crab_skin(q),
+            .Star => star_skin(q),
+            .Angler => angler_skin(q),
+            .AnglerMouth => angler_skin(q),
+            .Squid => squid_skin(q),
+            .Octo => octo_skin(q),
+            .Ray => ray_body(q),
+            .RayWing => ray_wing(q),
+        }
+    }
+}
+priv fn ab(x: f32) -> f32 { std.f32.abs(x) }
+priv fn sq(x: f32) -> f32 { std.f32.sqrt(mx(0.0, x)) }
+/// The nearest place on the skin, and which way is out there.
+priv fn snap(k: Kind, p: bloodshot.V3) -> (bloodshot.V3, bloodshot.V3) { let f = Beast { k }; let q = p; let n = v(0.0, 1.0, 0.0); for i in 0..10 { n = out_of(f, q); q = q.sub(n.mul(f.dist(q) * 0.9)) }; (q, n) }
+priv fn out_of(f: Beast, p: bloodshot.V3) -> bloodshot.V3 { let h = 0.004; v(f.dist(v(p.x + h, p.y, p.z)) - f.dist(v(p.x - h, p.y, p.z)), f.dist(v(p.x, p.y + h, p.z)) - f.dist(v(p.x, p.y - h, p.z)), f.dist(v(p.x, p.y, p.z + h)) - f.dist(v(p.x, p.y, p.z - h))).unit() }
+/// Stands something up along a direction (its +Y becomes n), spun by a and scaled by k.
+priv fn stand(o: bloodshot.V3, n: bloodshot.V3, a: f32, k: f32) -> bloodshot.Transform3D { let t = if ab(n.y) < 0.9 { v(0.0, 1.0, 0.0) } else { v(1.0, 0.0, 0.0) }; let x = t.cross(n).unit(); let z = x.cross(n); let xx = x.mul(cs(a)).add(z.mul(sn(a))); let zz = xx.cross(n); bloodshot.Transform3D { x: xx.mul(k), y: n.mul(k), z: zz.mul(k), origin: o } }
+/// The other side of the animal.
+priv fn mirror(m: bloodshot.Mesh3D) -> bloodshot.Mesh3D { let o = mesh(); let i = 0u64; while i + 2 < m.indices.len() { let a = m.indices[i].to_u64(); let b = m.indices[i + 1].to_u64(); let c = m.indices[i + 2].to_u64(); i += 3; smooth3(mut o, flip(m.positions[a]), flip(m.positions[c]), flip(m.positions[b]), flip(m.normals[a]), flip(m.normals[c]), flip(m.normals[b])) }; o }
+priv fn flip(q: bloodshot.V3) -> bloodshot.V3 { v(-q.x, q.y, q.z) }
+/// A carved part whose shading comes from a bigger sculpture, so cuts between moving parts do not show.
+priv fn part_of(k: Kind, whole: Kind, lo: bloodshot.V3, hi: bloodshot.V3, step: f32, keep: u64) -> bloodshot.Mesh3D { let o = carve(Beast { k }, lo, hi, step, keep); let w = Beast { k: whole }; for i in 0..o.positions.len() { let q = o.positions[i]; if ab(w.dist(q)) < step * 0.5 { o.normals[i] = out_of(w, q) } }; o }
+priv fn grow(k: Kind, lo: bloodshot.V3, hi: bloodshot.V3, step: f32, keep: u64) -> bloodshot.Mesh3D { carve(Beast { k }, lo, hi, step, keep) }
+/// A tube whose thickness is given at every point.
+priv fn tube(mut m: bloodshot.Mesh3D, pts: [bloodshot.V3], r: [f32], sides: u64, steps: u64) { let k: Vec<bloodshot.Sweep3D> = []; for i in 0..pts.len { k.push(bloodshot.section3d(pts[i], r[i], r[i])) }; m.sweep(k.view_of(), v(1.0, 0.13, 0.07), sides, steps) }
+/// Points along a curve, start to end.
+priv fn trace(n: u64, f: (f32) -> bloodshot.V3) -> Vec<bloodshot.V3> { let o: Vec<bloodshot.V3> = []; for i in 0..n { o.push(f(i.to_f32() / (n - 1).to_f32())) }; o }
+priv fn wild(i: u64) -> bloodshot.V3 { v(rnd(i * 3 + 1) * 2.0 - 1.0, rnd(i * 3 + 2) * 2.0 - 1.0, rnd(i * 3 + 3) * 2.0 - 1.0) }
+priv fn ball(i: u64, n: u64) -> bloodshot.V3 { let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32(); let r = sq(1.0 - y * y); let a = i.to_f32() * 2.39996; v(cs(a) * r, y, sn(a) * r) }
+/// Mixes two paints on top of each other: the second wins where it is strong.
+priv fn over(a: u32, b: u32) -> u32 { let ka = (a >> 24u32).to_f32() / 255.0; let kb = (b >> 24u32).to_f32() / 255.0; let k = kb + ka * (1.0 - kb); if k < 0.004 { return 0u32 }; let t = kb / k; let c = 0u32; for s in [0u32, 8u32, 16u32] { let x = ((a >> s) & 255u32).to_f32(); let y = ((b >> s) & 255u32).to_f32(); c = c | (((x + (y - x) * t).to_u32() & 255u32) << s) }; ink(c, k) }
+/// One acorn barnacle: a ribbed volcano with a dark mouth.
+priv fn barnacle(n: u32) -> bloodshot.Mesh3D { lathe([p(1.0, -0.25), p(0.94, 0.05), p(0.66, 0.62), p(0.50, 0.84), p(0.38, 0.80), p(0.26, 0.42), p(0.0, 0.36)], n) }
+priv fn crust(mut m: bloodshot.Mesh3D, k: Kind, c: bloodshot.V3, wide: bloodshot.V3, n: u64, size: f32, seed: u64) { for i in 0..n { let s = seed * 100 + i; let w = wild(s); let r = 0.35 + 0.65 * rnd(s * 5); let (o, d) = snap(k, c.add(v(w.x * wide.x * r, w.y * wide.y * r, w.z * wide.z * r))); let e = size * (0.45 + 0.75 * rnd(s * 7) * rnd(s * 11) + 0.25 * (1.0 - r)); put(mut m, barnacle(if e > size * 0.8 { 8u32 } else { 6u32 }), stand(o, d.add(wild(s + 9).mul(0.18)).unit(), rnd(s) * 6.0, e)) } }
+priv fn shell_ink(q: bloodshot.V3) -> u32 { let f = fuzz(q, 5.0); if f > 0.2 { ink(0xE6DEC8, 0.5) } else { ink(0x6A6A58, 0.35) } }
+/// An eyeball that looks along d: pupil, iris, pale rim.
+priv fn eyeball(mut m: Model, node: str, o: bloodshot.V3, d: bloodshot.V3, r: f32, iris: u32, pupil: f32, n: u32) {
+    let b = mesh(); put(mut b, bloodshot.Mesh3D.icosphere(r, n), at(o.x, o.y, o.z))
+    m.dyed(node, "eye", move b, |q, nn| { let a = q.sub(o).unit().dot(d); if a > pupil { ink(0x050506, 0.8) } else if a > pupil - 0.30 { ink(iris, 0.92 * ramp(pupil - 0.0, pupil - 0.06, a)) } else { ink(0x1A1512, 0.6) } })
+    let g = mesh(); let u = v(0.0, 1.0, 0.0); let s = u.cross(d).unit(); let c = d.mul(0.86).add(u.mul(0.36)).add(s.mul(0.24)).unit(); put(mut g, bloodshot.Mesh3D.icosphere(r * 0.13, 1u32), at(o.x + c.x * r * 0.95, o.y + c.y * r * 0.95, o.z + c.z * r * 0.95)); m.add(node, "paint_white", move g)
+}
+
+// ------------------------------------------------------------------ the whale: sixteen metres, very old, thinks well of everybody
+priv fn whale_eye() -> bloodshot.V3 { v(1.52, 2.42, 3.15) }
+priv fn whale_lip(z: f32) -> f32 { let e = z - 5.6; if e > 0.0 { 1.62 + 0.075 * e * e } else { 1.62 + 0.105 * e * e } }
+/// Angle round the body from the keel (0) to the back (pi).
+priv fn whale_round(q: bloodshot.V3) -> f32 { std.f32.atan2(ab(q.x), 1.95 - q.y) }
+/// 0 on the ridges between the throat grooves, 1 at the bottom of a groove.
+priv fn whale_pleat(q: bloodshot.V3) -> f32 {
+    let a = whale_round(q); let edge = 1.02 + 0.10 * sn(q.z * 0.7); let lim = ramp(edge + 0.14, edge - 0.10, a) * ramp(-1.6, 0.8, q.z + 0.6 * a) * ramp(8.1, 7.3, q.z)
+    if lim <= 0.0 { return 0.0 }
+    let u = a * 7.4 + 0.10 * sn(q.z * 1.3); let f = ab(u - (u + 0.5).floor()) * 2.0; ramp(0.42, 0.0, f) * lim
+}
+priv fn whale_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z)
+    let d = ell(m, v(0.0, 1.95, 1.2), v(1.70, 1.80, 5.0))
+    d = un(d, ell(m, v(0.0, 1.86, 4.9), v(1.46, 1.34, 3.25)), 0.8)
+    d = un(d, ell(m, v(0.0, 2.05, 6.4), v(0.98, 0.80, 1.75)), 0.4)
+    let st = v(m.x * 1.28, q.y, q.z); d = un(d, cap(st, v(0.0, 2.02, -1.2), v(0.0, 2.38, -7.0), 1.34, 0.27) / 1.14, 0.55)
+    // keel ridge and the small dorsal fin
+    d = un(d, cap(st, v(0.0, 2.95, -2.6), v(0.0, 2.62, -6.6), 0.20, 0.10), 0.35)
+    if q.z < -0.4 && q.z > -4.6 { let t = (-1.5 - q.z); let hh = 0.62 * ramp(-0.1, 0.95, t) * ramp(1.45, 1.05, t); let w = mx(ab(q.x) - 0.09 + 0.05 * ramp(3.3, 3.9, q.y), mx(q.y - (3.28 + hh), mx(ab(t - 0.7) - 0.75, 2.6 - q.y))); d = un(d, w, 0.22) }
+    // the brow, the cheek and the socket: this is where the kindness is
+    let e = whale_eye(); let l = m.sub(e)
+    d = un(d, ell(m, e.add(v(-0.10, 0.27, 0.02)), v(0.24, 0.16, 0.52)), 0.16)
+    d = un(d, ell(m, e.add(v(-0.12, -0.33, 0.10)), v(0.22, 0.20, 0.50)), 0.20)
+    let r = l.length()
+    if r < 1.3 {
+        d = un(d, r - 0.272, 0.08)
+        // the opening between the lids: a sleepy almond, higher in the middle, turned down at the back
+        let s = l.z; let h = l.y - 0.17 * s; let top = 0.090 - 1.7 * s * s; let bot = -0.120 + 1.9 * s * s; let slot = mx(h - top, bot - h); let cavity = mx(slot, 0.03 - l.x); d = cut(d, -cavity, 0.018)
+        // wrinkles round it, deepest behind and below
+        let back = 0.45 + 0.55 * ramp(0.2, -0.5, l.z - 0.5 * l.y); let w = 0.5 + 0.5 * sn((r + 0.10 * sn(l.z * 5.0 + l.y * 3.0)) * 62.0); d += 0.017 * w * w * back * ramp(0.29, 0.36, r) * ramp(0.76, 0.46, r)
+    }
+    d += 0.055 * whale_pleat(q)
+    // knuckles along the snout and the lip
+    if q.z > 3.6 && q.y > 1.5 {
+        let k = 0.62; let c = (q.z / k + 0.5).floor() * k; if c < 7.6 { d = un(d, v(m.x, q.y - 3.58 + 0.042 * (c - 3.0) * (c - 3.0), q.z - c).length() - 0.085, 0.16); let c2 = c + 0.16; let y2 = whale_lip(c2) + 0.42; let x2 = 1.51 * sq(1.0 - (c2 - 4.2) * (c2 - 4.2) / 15.5); if c > 4.3 { d = un(d, v(m.x - x2, q.y - y2, q.z - c2).length() - 0.10, 0.12) } }
+    }
+    // two blow holes with their raised guard
+    if q.z > 1.5 && q.z < 4.5 && q.y > 2.4 { d = un(d, ell(m, v(0.0, 3.58, 3.00), v(0.34, 0.22, 0.52)), 0.25); d = cut(d, -cap(m, v(0.15, 3.80, 2.74), v(0.065, 3.80, 3.16), 0.055, 0.040), 0.04) }
+    // the corner of the smile
+    d = cut(d, -cap(m, v(1.60, 1.93, 3.96), v(1.66, 2.05, 3.62), 0.045, 0.020), 0.06)
+    // flukes
+    if q.z < -5.6 { d = un(d, whale_fluke(m), 0.24) }
+    // old scars
+    for (a, b, w) in [(v(1.1, 3.4, 1.9), v(1.65, 2.6, 0.4), 0.028f32), (v(1.2, 3.35, 1.5), v(1.72, 2.5, 0.1), 0.024f32), (v(1.45, 2.9, -0.8), v(1.3, 2.9, -2.2), 0.026f32)] { d = cut(d, -(cap(m, a, b, 0.05, 0.02) - 0.0 * w), 0.03) }
+    d + 0.012 * fuzz(m, 2.3) + 0.006 * fuzz(m, 6.1)
+}
+priv fn whale_fluke(m: bloodshot.V3) -> f32 {
+    let o = [pt(-0.3, -6.2), pt(0.35, -6.55), pt(1.10, -6.95), pt(1.85, -7.45), pt(2.40, -8.05), pt(2.62, -8.55), pt(2.20, -8.36), pt(1.65, -8.22), pt(1.05, -8.20), pt(0.55, -8.22), pt(0.16, -8.05), pt(0.0, -7.72), pt(-0.3, -7.7)]
+    let e = poly(o, m.x, m.z); let y = 2.40 + 0.10 * m.x - 0.055 * m.x * m.x; let th = 0.020 + 0.20 * (1.0 - 1.0 / (1.0 + 2.2 * mx(0.0, -e))) * (1.25 - 0.3 * m.x); let g = cut(e, ab(m.y - y) - th, 0.05); g
+}
+priv fn whale_body(q: bloodshot.V3) -> f32 {
+    let w = whale_skin(q); let d = mx(w, -(q.z + 3.2)); let lip = whale_lip(q.z)
+    d = mx(d, 0.76 - v(ab(q.x), q.y, q.z).sub(whale_eye()).length())
+    let r = mx(q.y - lip, 3.90 - q.z); d = cut(d, -r - 0.012, 0.03)
+    mx(d, -mx(mx(w + 0.30, q.y - lip - 0.42), 4.15 - q.z))
+}
+priv fn whale_chin(q: bloodshot.V3) -> f32 { let lip = whale_lip(q.z); cut(whale_skin(q) - 0.065 * ramp(3.92, 4.8, q.z) * ramp(-0.9, -0.05, q.y - lip), q.y - lip + 0.012, 0.05) }
+priv fn whale_jaw(q: bloodshot.V3) -> f32 { let lip = whale_lip(q.z); mx(mx(whale_chin(q), 3.80 - q.z), -mx(mx(whale_skin(q) + 0.26, lip - 0.60 - q.y), 4.10 - q.z)) }
+priv fn fin_frame() -> (bloodshot.V3, bloodshot.V3, bloodshot.V3, bloodshot.V3) { let o = v(1.42, 1.18, 2.15); let u = v(2.55, -0.86, -1.75).unit(); let z = v(0.12, -0.25, 1.0); let w = z.sub(u.mul(z.dot(u))).unit(); (o, u, w, w.cross(u).unit()) }
+priv fn whale_fin(q: bloodshot.V3) -> f32 {
+    let (o, u, w, t) = fin_frame(); let l = q.sub(o); let s = l.dot(u); let c = l.dot(w); let h = l.dot(t)
+    let out = [pt(-0.35, 0.34), pt(0.35, 0.46), pt(1.05, 0.50), pt(1.9, 0.42), pt(2.7, 0.22), pt(3.25, -0.06), pt(3.42, -0.30), pt(3.10, -0.34), pt(2.35, -0.30), pt(1.5, -0.36), pt(0.7, -0.44), pt(0.1, -0.36), pt(-0.35, -0.22)]
+    let e = poly(out, s, c); let edge = ramp(0.0, 0.35, c + 0.12 * s - 0.05); let kn = 0.5 + 0.5 * cs(s * 13.0); e -= 0.050 * kn * edge * ramp(0.3, 0.8, s)
+    let bow = 0.05 * s * s * 0.35; let th = 0.018 + 0.24 * (1.0 - 1.0 / (1.0 + 3.0 * mx(0.0, -e))) * (1.0 - 0.18 * s); let d = cut(e, ab(h + bow) - th, 0.04)
+    un(d, ell(l, u.mul(-0.05), v(0.42, 0.34, 0.46)), 0.12) + 0.006 * fuzz(q, 5.0)
+}
+priv fn whale_ink(q: bloodshot.V3, n: bloodshot.V3) -> u32 {
+    let a = whale_round(q) + 0.16 * fuzz(q, 1.1) + 0.07 * fuzz(q, 3.7); let back = ramp(1.5, 2.5, a)
+    let c = ink(0x27323F, 0.55 * back + 0.12)
+    let belly = ramp(1.36, 1.02, a) * ramp(-5.2, -2.2, q.z); c = over(c, ink(0xCFD0C4, 0.88 * belly))
+    c = over(c, ink(0x93A2A8, 0.26 * ramp(0.30, 0.8, fuzz(q, 4.3)) * (1.0 - belly) + 0.42 * ramp(0.42, 0.72, fuzz(q, 8.0)) * (1.0 - belly)))
+    c = over(c, ink(0x1E2832, 0.72 * whale_pleat(q)))
+    // grey muzzle: he is old
+    c = over(c, ink(0xD5D2C6, 0.50 * ramp(6.2, 7.9, q.z + 0.5 * fuzz(q, 2.2)))); c = over(c, ink(0x7C8A54, 0.26 * ramp(0.35, 0.7, fuzz(q.add(v(4.0, 0.0, 0.0)), 1.7)) * back))
+    let m = v(ab(q.x), q.y, q.z); let r = m.sub(whale_eye()).length(); if r < 1.0 { c = over(c, ink(0x1B222A, 0.60 * ramp(0.40, 0.24, r))); c = over(c, ink(0xB9C0BC, 0.35 * ramp(0.78, 0.50, r) * ramp(0.33, 0.48, r))) }
+    for (a, b) in [(v(1.1, 3.4, 1.9), v(1.65, 2.6, 0.4)), (v(1.2, 3.35, 1.5), v(1.72, 2.5, 0.1)), (v(1.45, 2.9, -0.8), v(1.3, 2.9, -2.2))] { c = over(c, ink(0xB4BCBC, 0.40 * ramp(0.09, 0.03, cap(m, a, b, 0.05, 0.02)))) }
+    if q.z < -6.2 { c = over(c, ink(0xD8D9CF, 0.7 * ramp(-0.1, -0.5, n.y) * ramp(0.2, 0.7, ab(q.x)))); c = over(c, ink(0xB8C0BE, 0.4 * ramp(1.7, 2.5, ab(q.x)))) }
+    c
+}
+priv fn inner(q: bloodshot.V3, n: bloodshot.V3) -> u32 { // skin outside, pink inside the mouth
+    let deep = ramp(-0.10, -0.22, whale_skin(q)); over(whale_ink(q, n), ink(0xB06A66, 0.9 * deep))
+}
+priv fn fin_ink(q: bloodshot.V3, n: bloodshot.V3) -> u32 { let (o, u, w, t) = fin_frame(); let l = v(ab(q.x), q.y, q.z).sub(o); let s = l.dot(u); let c = ink(0x27323F, 0.45); c = over(c, ink(0xD8D9CF, 0.85 * ramp(0.1, -0.35, n.y + 0.2 * fuzz(q, 3.0)))); over(c, ink(0xC9CEC8, 0.6 * ramp(0.12, 0.40, l.dot(w) + 0.05 * s + 0.12 * fuzz(q, 4.0)) * ramp(0.4, 1.0, s))) }
+pub fn whale() -> Model {
+    let m = model("whale"); m.pivot("tail", 0.0, 2.15, -3.2); m.pivot("jaw", 0.0, 1.92, 3.90); let (o, u, w, t) = fin_frame(); m.pivot("finL", o.x, o.y, o.z); m.pivot("finR", -o.x, o.y, o.z)
+    m.dyed("body", "hide_whale", part_of(.WhaleBody, .Whale, v(-2.0, -0.2, -3.5), v(2.0, 4.6, 8.4), 0.055, 11000u64), inner)
+    let e = part_of(.WhaleEye, .Whale, v(0.6, 1.55, 2.28), v(2.3, 3.3, 4.02), 0.020, 2500u64); let e2 = mirror(e); m.dyed("body", "hide_whale", move e, whale_ink); m.dyed("body", "hide_whale", move e2, whale_ink)
+    let c = whale_eye(); eyeball(mut m, "body", c, v(0.94, -0.03, 0.33).unit(), 0.236, 0x8A5A2C, 0.88, 3u32); eyeball(mut m, "body", v(-c.x, c.y, c.z), v(-0.94, -0.03, 0.33).unit(), 0.236, 0x8A5A2C, 0.88, 3u32)
+    m.dyed("jaw", "hide_whale", part_of(.WhaleJaw, .WhaleChin, v(-2.0, -0.2, 3.6), v(2.0, 2.6, 8.6), 0.050, 5000u64), inner)
+    let tongue = mesh(); put(mut tongue, bend(bloodshot.Mesh3D.icosphere(1.0, 3u32), 60.0, |q| v(q.x * 0.72, 1.12 + q.y * 0.30 - 0.06 * ramp(0.3, 0.0, ab(q.x)), 5.35 + q.z * 1.55)), at(0.0, 0.0, 0.0)); m.dyed("jaw", "hide_belly", move tongue, |q, n| ink(0xC0706C, 0.85))
+    m.dyed("tail", "hide_whale", part_of(.WhaleTail, .Whale, v(-3.0, 0.6, -8.9), v(3.0, 3.8, -2.2), 0.050, 4200u64), whale_ink)
+    let fin = grow(.WhaleFin, v(0.6, -0.9, -1.4), v(4.8, 2.0, 3.2), 0.042, 2000u64); let f2 = mirror(fin);
+    m.dyed("finL", "hide_whale", move fin, fin_ink); m.dyed("finR", "hide_whale", move f2, fin_ink)
+    // baleen: a dark comb behind the upper lip
+    let comb = mesh(); for i in 0..46 { let z = 4.22 + 3.10 * i.to_f32() / 45.0; let y = whale_lip(z); let x = 0.0f32; let hi = 1.7f32; for k in 0..14 { let c = (x + hi) * 0.5; if whale_skin(v(c, y + 0.06, z)) < -0.36 { x = c } else { hi = c } }; if x < 0.1 { continue }; for s in [1.0f32, -1.0f32] { let a = v(s * x, y + 0.44, z - 0.03); let b = v(s * mx(0.0, x - 0.26), y + 0.44, z + 0.03); let c = v(s * mx(0.0, x - 0.10), y - 0.10, z + 0.02); let d = v(s * (x + 0.02), y - 0.24, z - 0.02); flat3(mut comb, a, b, c); flat3(mut comb, a, c, d); flat3(mut comb, a, c, b); flat3(mut comb, a, d, c) } }
+    m.dyed("body", "hide_belly", move comb, |q, n| ink(if fuzz(q, 30.0) > 0.0 { 0x3A342C } else { 0x5B5040 }, 0.9))
+    let b = mesh(); crust(mut b, .Whale, v(0.0, 2.7, 7.0), v(0.5, 0.2, 0.7), 13u64, 0.085, 1u64); crust(mut b, .Whale, v(0.75, 3.2, 3.9), v(0.4, 0.2, 0.7), 10u64, 0.095, 2u64); crust(mut b, .Whale, v(-0.9, 3.3, 2.0), v(0.5, 0.2, 0.8), 9u64, 0.09, 3u64); crust(mut b, .Whale, v(1.7, 2.3, 0.3), v(0.2, 0.5, 0.8), 7u64, 0.075, 4u64)
+    let j = mesh(); crust(mut j, .WhaleJaw, v(0.45, 1.3, 7.7), v(0.5, 0.35, 0.4), 13u64, 0.09, 6u64); crust(mut j, .WhaleJaw, v(-0.9, 1.2, 6.6), v(0.3, 0.3, 0.7), 8u64, 0.075, 7u64)
+    let tb = mesh(); crust(mut tb, .Whale, v(1.9, 2.4, -7.5), v(0.5, 0.1, 0.3), 6u64, 0.07, 8u64); crust(mut tb, .Whale, v(-2.2, 2.4, -7.9), v(0.4, 0.1, 0.4), 6u64, 0.07, 9u64)
+    let fb = mesh(); let tip = o.add(u.mul(2.1)).add(w.mul(0.45)); crust(mut fb, .WhaleFin, tip, v(0.6, 0.25, 0.5), 9u64, 0.075, 10u64); let fb2 = mirror(fb)
+    m.dyed("body", "barnacle", move b, |q, n| shell_ink(q)); m.dyed("jaw", "barnacle", move j, |q, n| shell_ink(q)); m.dyed("tail", "barnacle", move tb, |q, n| shell_ink(q)); m.dyed("finL", "barnacle", move fb, |q, n| shell_ink(q)); m.dyed("finR", "barnacle", move fb2, |q, n| shell_ink(q))
+    m
+}
+
+// ------------------------------------------------------------------ fins, flippers and flat things
+/// A flat paddle from o along u, w across: rounded, thin at the edge, with rays pressed into it.
+priv fn paddle(q: bloodshot.V3, o: bloodshot.V3, u: bloodshot.V3, w0: bloodshot.V3, long: f32, wide: f32, th: f32, rays: f32) -> f32 {
+    let w = w0.sub(u.mul(w0.dot(u))).unit(); let t = w.cross(u); let l = q.sub(o); let s = l.dot(u) / long; let c = l.dot(w); let h = l.dot(t)
+    let half = wide * (0.45 + 0.75 * ramp(-0.1, 0.65, s)); let a = (s - 0.5) * 2.0; let e = (sq(a * a + (c / half) * (c / half)) - 1.0) * wide * 0.8
+    let g = th * (1.05 - 0.75 * mx(0.0, s)) * (0.80 + 0.20 * cs(c / half * rays)); cut(e, ab(h) - g, th * 0.9)
+}
+/// A flat fin standing in the plane of symmetry: points are (z, y).
+priv fn keel(mut m: bloodshot.Mesh3D, pts: [bloodshot.Point2], x: f32, thick: f32, far: bool) { if far { let n = pts.len; for i in 1..(n - 1) { let a = v(x, pts[0].y, pts[0].x); let b = v(x, pts[i].y, pts[i].x); let c = v(x, pts[i + 1].y, pts[i + 1].x); flat3(mut m, a, b, c); flat3(mut m, a, c, b) }; return }; put(mut m, bloodshot.Mesh3D.extrude_polygon(pts, [], bloodshot.ExtrudeOptions { depth: thick, bevel: thick * 0.35, bevel_segments: 1u32, centered: true }), turn(v(0.0, 1.0, 0.0), -90.0, v(x, 0.0, 0.0))) }
+
+// ------------------------------------------------------------------ the seal
+priv fn seal_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z)
+    let d = cap(m, v(0.0, 0.135, -0.86), v(0.0, 0.21, -0.45), 0.065, 0.165)
+    d = un(d, ell(m, v(0.0, 0.285, -0.02), v(0.285, 0.275, 0.62)), 0.16)
+    d = un(d, cap(m, v(0.0, 0.34, 0.34), v(0.0, 0.62, 0.64), 0.225, 0.135), 0.12)
+    d = un(d, ell(m, v(0.0, 0.745, 0.735), v(0.138, 0.130, 0.170)), 0.07)
+    d = un(d, ell(m, v(0.036, 0.702, 0.880), v(0.056, 0.046, 0.062)), 0.030)
+    d = un(d, ell(m, v(0.0, 0.672, 0.865), v(0.050, 0.030, 0.055)), 0.020)
+    d = un(d, ell(m, v(0.064, 0.815, 0.835), v(0.040, 0.018, 0.035)), 0.030) // brow
+    d = cut(d, -(m.sub(v(0.071, 0.782, 0.846)).length() - 0.031), 0.010)
+    d = cut(d, -cap(m, v(0.0, 0.700, 0.955), v(0.055, 0.686, 0.915), 0.004, 0.003), 0.008) // smile
+    d = cut(d, -(m.sub(v(0.139, 0.735, 0.70)).length() - 0.010), 0.012) // ear
+    // folds in the neck
+    d += 0.006 * ramp(0.2, 1.0, sn((q.z + 0.75 * q.y) * 62.0)) * ramp(0.62, 0.80, q.z + 0.6 * q.y) * ramp(1.10, 0.95, q.z + 0.6 * q.y) * ramp(0.75, 0.45, q.y)
+    d = un(d, paddle(m, v(0.215, 0.16, 0.34), v(0.72, -0.34, -0.42).unit(), v(0.5, 0.0, 0.85), 0.34, 0.085, 0.030, 7.0), 0.05)
+    un(d, paddle(m, v(0.035, 0.125, -0.84), v(0.36, 0.16, -0.92).unit(), v(0.55, 0.65, 0.25), 0.30, 0.075, 0.022, 7.0), 0.04) + 0.002 * fuzz(q, 16.0)
+}
+priv fn seal() -> Model {
+    let m = model("seal"); m.dyed("body", "hide_seal", grow(.Seal, v(-0.62, -0.08, -1.22), v(0.62, 1.0, 1.06), 0.0145, 7600u64), |q, n| {
+        let c = ink(0x2E2C2C, 0.55 * ramp(0.1, 0.9, n.y)); c = over(c, ink(0xC4B7A0, 0.72 * ramp(0.30, 0.14, q.y - 0.36 * mx(0.0, q.z)) * ramp(0.4, -0.5, n.y))); c = over(c, ink(0xB3A892, 0.60 * ramp(0.30, 0.62, fuzz(q, 17.0)) * ramp(0.72, 0.50, q.z))); c = over(c, ink(0x1C1A1A, 0.60 * ramp(0.35, 0.65, fuzz(q.add(v(3.0, 1.0, 0.0)), 23.0))))
+        let e = v(ab(q.x), q.y, q.z); c = over(c, ink(0x17120F, 0.85 * ramp(0.048, 0.034, e.sub(v(0.071, 0.782, 0.846)).length()))); c = over(c, ink(0xD6CAB4, 0.55 * ramp(0.075, 0.045, e.sub(v(0.036, 0.700, 0.895)).length()))); over(c, ink(0x1A1614, 0.7 * ramp(0.42, 0.62, e.x)))
+    })
+    for s in [1.0f32, -1.0f32] { eyeball(mut m, "body", v(s * 0.069, 0.783, 0.848), v(s * 0.72, 0.12, 0.68).unit(), 0.0290, 0x3A2A1C, 0.80, 2u32) }
+    let nose = mesh(); put(mut nose, bend(bloodshot.Mesh3D.icosphere(1.0, 2u32), 60.0, |q| v(q.x * (0.026 + 0.008 * q.y), 0.738 + q.y * 0.017, 0.930 + q.z * 0.020)), at(0.0, 0.0, 0.0)); m.add("body", "eye", move nose)
+    let w = mesh(); for s in [1.0f32, -1.0f32] { for i in 0..9 { let k = i.to_f32(); let r = k - 3.0 * (k / 3.0).floor(); let y = 0.717 - 0.011 * (k / 3.0).floor(); let a = v(s * (0.060 + 0.010 * r), y, 0.918 - 0.013 * r); let b = a.add(v(s * 0.055, 0.004, 0.022)); let c = a.add(v(s * (0.115 + 0.02 * rnd(i)), -0.030 - 0.012 * r, 0.018)); tube(mut w, [a, b, c], [0.0016, 0.0013, 0.0006], 3u64, 2u64) } }; m.add("body", "bone", move w)
+    m
+}
+
+// ------------------------------------------------------------------ three fishes
+priv fn fish_size(k: u32) -> bloodshot.V3 { if k == 0u32 { v(0.026, 0.050, 0.155) } else if k == 1u32 { v(0.036, 0.074, 0.125) } else { v(0.043, 0.056, 0.235) } }
+priv fn fish_eye(k: u32) -> bloodshot.V3 { if k == 0u32 { v(0.0175, 0.012, 0.118) } else if k == 1u32 { v(0.0270, 0.020, 0.082) } else { v(0.0270, 0.014, 0.182) } }
+priv fn fish_skin(q: bloodshot.V3, k: u32) -> f32 {
+    let r = fish_size(k); let m = v(ab(q.x), q.y, q.z); let e = fish_eye(k)
+    let d = ell(m, v(0.0, 0.0, 0.0), r); d = un(d, cap(v(m.x * 1.7, m.y, m.z), v(0.0, 0.004, -r.z * 0.35), v(0.0, 0.006, -r.z * 1.20), r.y * 0.62, r.y * 0.20) / 1.5, r.y * 0.35)
+    d = un(d, ell(m, v(0.0, -r.y * 0.10, r.z * 0.80), v(r.x * 0.62, r.y * 0.40, r.z * 0.27)), r.y * 0.35)
+    d = cut(d, -cap(m, v(0.0, -r.y * 0.12, r.z * 1.10), v(r.x * 0.52, -r.y * 0.30, r.z * 0.80), 0.0028, 0.0010), 0.004) // mouth
+    let g = v(0.0, m.y * 0.85, m.z - r.z * 0.32).length() - r.y * 0.62; if m.z > r.z * 0.34 { d += 0.0022 * ramp(0.0045, 0.0, ab(g)) - 0.0018 * ramp(0.0, -0.004, g) * ramp(-0.03, -0.004, g) } // gill cover
+    d = un(d, m.sub(e).length() - r.y * 0.16, 0.006); d
+}
+priv fn fish_ink(q: bloodshot.V3, k: u32) -> u32 {
+    let r = fish_size(k)
+        let y = q.y / r.y; let z = q.z / r.z; let scale = sn(q.z / r.y * 22.0 + q.y / r.y * 8.0) * sn(q.z / r.y * 22.0 - q.y / r.y * 8.0)
+        if k == 0u32 { let c = ink(0x24404E, 0.85 * ramp(0.20, 0.62, y)); c = over(c, ink(0xF2F0E6, 0.65 * ramp(-0.1, -0.7, y))); c = over(c, ink(0xD9A6B0, 0.35 * ramp(0.22, 0.0, ab(y - 0.12)))); over(c, ink(0x5E7480, 0.28 * ramp(0.1, 0.8, scale))) }
+        else if k == 1u32 { let c = ink(0xA8321A, 0.6 * ramp(0.1, 0.9, y)); c = over(c, ink(0xF6D9A0, 0.75 * ramp(-0.25, -0.85, y))); let w = sn(y * 11.0 + 1.6 * sn(z * 6.0)); c = over(c, ink(0x2B7FB8, 0.85 * ramp(0.55, 0.85, w) * ramp(1.05, 0.7, z) * ramp(-0.9, -0.5, y))); over(c, ink(0x7A2412, 0.25 * ramp(0.2, 0.9, scale))) }
+        else { let w = sn(q.z * 105.0 + 2.2 * sn(q.y * 70.0) + 1.2 * sn(q.z * 31.0)); let c = ink(0x2E8C86, 0.35); c = over(c, ink(0xE4E8E2, 0.92 * ramp(0.16, -0.12, y))); c = over(c, ink(0x101B2A, 0.92 * ramp(0.0, 0.45, w) * ramp(0.02, 0.22, y))); over(c, ink(0x8FB8B0, 0.25 * ramp(0.2, 0.9, scale))) }
+}
+priv fn fish(name: str, k: u32, far: bool) -> Model {
+    let m = model(name); let r = fish_size(k); let mat = if k == 0u32 { "fish_silver" } else if k == 1u32 { "fish_orange" } else { "fish_blue" }
+    m.dyed("body", mat, grow(if k == 0u32 { .FishA } else if k == 1u32 { .FishB } else { .FishC }, v(-0.06, -0.10, -0.33), v(0.06, 0.10, 0.27), if far { 0.0075 } else { 0.0042 }, if far { 170u64 } else { 1900u64 }), |q, n| fish_ink(q, k))
+    let f = mesh(); let t = r.x * 0.16; let a = r.y; let l = r.z; let fork = if k == 1u32 { 0.35f32 } else { 1.0 }
+    keel(mut f, [pt(-l * 1.12, a * 0.16), pt(-l * 1.12, -a * 0.12), pt(-l * 1.30, -a * 0.50), pt(-l * 1.62, -a * 1.00), pt(-l * (1.62 - 0.16 * fork), -a * 0.45), pt(-l * (1.60 - 0.30 * fork), a * 0.02), pt(-l * (1.62 - 0.16 * fork), a * 0.50), pt(-l * 1.62, a * 1.06), pt(-l * 1.30, a * 0.55)], 0.0, t, far)
+    if k == 1u32 { keel(mut f, [pt(l * 0.48, a * 0.80), pt(l * 0.40, a * 1.28), pt(l * 0.10, a * 1.46), pt(-l * 0.30, a * 1.40), pt(-l * 0.72, a * 1.12), pt(-l * 0.92, a * 0.72), pt(-l * 0.72, a * 0.50), pt(0.0, a * 0.90)], 0.0, t, far); keel(mut f, [pt(-l * 0.15, -a * 0.90), pt(-l * 0.65, -a * 0.55), pt(-l * 0.90, -a * 0.72), pt(-l * 0.70, -a * 1.10), pt(-l * 0.30, -a * 1.28)], 0.0, t, far) }
+    else { keel(mut f, [pt(l * 0.22, a * 0.90), pt(l * 0.06, a * 1.55), pt(-l * 0.06, a * 1.40), pt(-l * 0.22, a * 1.05), pt(-l * 0.36, a * 0.80)], 0.0, t, far); keel(mut f, [pt(-l * 0.42, a * 0.70), pt(-l * 0.56, a * 1.06), pt(-l * 0.70, a * 0.72), pt(-l * 0.80, a * 0.50)], 0.0, t, far); keel(mut f, [pt(-l * 0.38, -a * 0.72), pt(-l * 0.74, -a * 0.50), pt(-l * 0.66, -a * 0.78), pt(-l * 0.52, -a * 1.12)], 0.0, t, far) }
+    let side_ = mesh(); keel(mut side_, [pt(0.0, a * 0.10), pt(-l * 0.10, a * 0.22), pt(-l * 0.36, a * 0.10), pt(-l * 0.44, -a * 0.10), pt(-l * 0.32, -a * 0.24), pt(-l * 0.08, -a * 0.12)], 0.0, t * 0.8, far); let belly = mesh(); keel(mut belly, [pt(l * 0.10, 0.0), pt(-l * 0.18, -a * 0.52), pt(-l * 0.26, -a * 0.40), pt(-l * 0.14, 0.0)], 0.0, t * 0.8, far)
+    for s in [1.0f32, -1.0f32] { put(mut f, side_, turn(v(0.0, 1.0, 0.0), -38.0 * s, v(s * r.x * 0.86, -a * 0.22, l * 0.36))); put(mut f, belly, turn(v(0.0, 0.0, 1.0), 24.0 * s, v(s * r.x * 0.30, -a * 0.82, l * 0.18))) }
+    let g = if far { move f } else { dice(f, r.y * 0.45) }
+    let base: u32 = if k == 0u32 { 0x44586A } else if k == 1u32 { 0xF2A23A } else { 0x1D3652 }
+    m.dyed("body", mat, move g, |q, n| { let s = sn(std.f32.atan2(q.y, -(q.z + l * 0.9)) * 24.0 + q.y / a * 9.0); over(ink(base, 0.70), if k == 1u32 { ink(0x2B7FB8, 0.7 * ramp(1.18, 1.38, ab(q.y / a))) } else { ink(0xD8DEDA, 0.35 * ramp(0.0, 0.8, s)) }) })
+    let e = fish_eye(k); let rr = r.y * 0.19
+    if far { let b = mesh(); for s in [1.0f32, -1.0f32] { put(mut b, bloodshot.Mesh3D.icosphere(rr, 0u32), at(s * e.x, e.y, e.z)) }; m.add("body", "eye", move b) }
+    else { for s in [1.0f32, -1.0f32] { let b = mesh(); let o = v(s * e.x, e.y, e.z); put(mut b, bloodshot.Mesh3D.icosphere(rr, 2u32), at(o.x, o.y, o.z)); m.dyed("body", "eye", move b, |q, n| { let u = ab(n.x); if u > 0.80 { ink(0x050506, 0.9) } else { ink(if k == 1u32 { 0xD8C060 } else { 0xE4DCB0 }, 0.95) } }) } }
+    m
+}
+
+// ------------------------------------------------------------------ the crab
+priv fn crab_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z)
+    let d = ell(m, v(0.0, 0.112, 0.0), v(0.150 + 0.12 * q.z, 0.050, 0.108)); d = un(d, ell(m, v(0.055, 0.132, 0.015), v(0.055, 0.030, 0.050)), 0.03); d = un(d, ell(m, v(0.0, 0.138, -0.035), v(0.050, 0.026, 0.045)), 0.025)
+    // the pie-crust rim
+    let a = std.f32.atan2(m.x, q.z); let edge = ab(q.y - 0.108); d -= 0.0045 * ramp(0.022, 0.0, edge) * (0.5 + 0.5 * cs(a * 17.0)) * ramp(-0.4, 0.5, q.z / 0.1 + 0.6)
+    d += 0.0016 * fuzz(m, 95.0)
+    for i in 0..4 { let k = i.to_f32(); let g = 1.12 + 0.36 * k; let o = v(sn(g), 0.0, cs(g)); let h = v(0.0, 0.098, 0.0).add(o.mul(0.100)); let kn = o.mul(0.190 + 0.012 * sn(k * 2.0)).add(v(0.0, 0.165 - 0.012 * k, 0.0)); let an = o.mul(0.262).add(v(0.0, 0.078, 0.0)); let ft = o.mul(0.292).add(v(0.0, 0.004, 0.0)); d = un(d, cap(m, h, kn, 0.0170, 0.0140), 0.008); d = un(d, cap(m, kn, an, 0.0135, 0.0095), 0.003); d = un(d, cap(m, an, ft, 0.0090, 0.0030), 0.003) }
+    // the big arms: elbow, wrist, and a claw with two fingers held up
+    d = un(d, cap(m, v(0.095, 0.100, 0.060), v(0.185, 0.128, 0.110), 0.0200, 0.0220), 0.008); d = un(d, cap(m, v(0.185, 0.128, 0.110), v(0.170, 0.135, 0.165), 0.0230, 0.0205), 0.004)
+    let big = if q.x > 0.0 { 1.0f32 } else { 0.84 }; let c = v(0.135, 0.145, 0.205); d = un(d, ell(m, c, v(0.036, 0.034, 0.050).mul(big)), 0.005)
+    d = un(d, cap(m, v(0.122, 0.155, 0.235), v(0.080, 0.176, 0.272), 0.0185 * big, 0.0045), 0.008); d = un(d, cap(m, v(0.112, 0.128, 0.235), v(0.066, 0.146, 0.262), 0.0150 * big, 0.0040), 0.006)
+    d = un(d, cap(m, v(0.030, 0.128, 0.088), v(0.036, 0.162, 0.108), 0.0085, 0.0075), 0.006)
+    cut(d, -cap(m, v(0.0, 0.094, 0.100), v(0.026, 0.096, 0.098), 0.004, 0.003), 0.004)
+}
+priv fn crab() -> Model {
+    let m = model("crab"); m.dyed("body", "fish_orange", grow(.Crab, v(-0.33, -0.02, -0.20), v(0.33, 0.22, 0.31), 0.0056, 5600u64), |q, n| {
+        let c = ink(0x9C2E1C, 0.70); let r = v(q.x, 0.0, q.z).length(); c = over(c, ink(0x5C1E18, 0.55 * ramp(0.4, 1.0, n.y) * ramp(0.12, 0.03, r) + 0.3 * ramp(0.2, 0.6, fuzz(q, 42.0)))); c = over(c, ink(0xF0C48C, 0.80 * ramp(-0.1, -0.7, n.y))); c = over(c, ink(0xE8803A, 0.55 * ramp(0.35, 0.7, fuzz(q.add(v(2.0, 0.0, 0.0)), 60.0))))
+        let tip = v(ab(q.x), q.y, q.z).sub(v(0.070, 0.165, 0.270)).length(); c = over(c, ink(0x1B1614, 0.92 * ramp(0.052, 0.030, tip))); over(c, ink(0x2A1A16, 0.8 * ramp(0.030, 0.010, q.y)))
+    })
+    for s in [1.0f32, -1.0f32] { let e = mesh(); put(mut e, bloodshot.Mesh3D.icosphere(0.0125, 2u32), at(s * 0.037, 0.168, 0.110)); m.add("body", "eye", move e); let g = mesh(); put(mut g, bloodshot.Mesh3D.icosphere(0.0028, 0u32), at(s * 0.037 + 0.004, 0.176, 0.1195)); m.add("body", "paint_white", move g) }
+    let b = mesh(); crust(mut b, .Crab, v(-0.06, 0.16, -0.02), v(0.05, 0.01, 0.04), 5u64, 0.010, 31u64); m.dyed("body", "barnacle", move b, |q, n| shell_ink(q)); m
+}
+
+// ------------------------------------------------------------------ the starfish
+priv fn star_arm(i: u64) -> (bloodshot.V3, bloodshot.V3) { let a = i.to_f32() * 1.256637 + 0.10; let b = a + 0.34 * (rnd(i + 4) - 0.35); (v(sn(a) * 0.115, 0.022, cs(a) * 0.115), v(sn(b) * 0.215, 0.012 + 0.020 * rnd(i + 9), cs(b) * 0.215)) }
+priv fn star_skin(q: bloodshot.V3) -> f32 {
+    let d = ell(q, v(0.0, 0.024, 0.0), v(0.066, 0.034, 0.066)); for i in 0..5 { let (a, b) = star_arm(i); let w = mn(cap(q, v(0.0, 0.024, 0.0), a, 0.043, 0.031), cap(q, a, b, 0.031, 0.011)); d = un(d, w, 0.018) }
+    d = cut(d, -(q.y - 0.002), 0.010); d - 0.0022 * ramp(0.1, 0.9, sn(q.x * 210.0) * sn(q.z * 210.0) + 0.3 * sn(q.y * 190.0)) + 0.002 * fuzz(q, 40.0)
+}
+priv fn starfish() -> Model {
+    let m = model("starfish"); m.dyed("body", "coral_orange", grow(.Star, v(-0.27, -0.03, -0.27), v(0.27, 0.09, 0.27), 0.0052, 2600u64), |q, n| { let r = v(q.x, 0.0, q.z).length(); let c = ink(0xC2412A, 0.60 * ramp(0.02, 0.16, r)); c = over(c, ink(0xF4D7A2, 0.75 * ramp(0.020, 0.004, q.y))); over(c, ink(0x7A2430, 0.45 * ramp(0.2, 0.7, fuzz(q, 34.0)))) })
+    let b = mesh(); for i in 0..5 { let (a, e) = star_arm(i); for k in 0..11 { let t = (k.to_f32() + 0.6) / 11.0; let c = if t < 0.5 { a.mul(t * 2.0) } else { a.add(e.sub(a).mul(t * 2.0 - 1.0)) }; let (o, n) = snap(.Star, v(c.x, 0.075, c.z)); put(mut b, bloodshot.Mesh3D.icosphere(0.0062 * (1.15 - 0.7 * t), 1u32), at(o.x, o.y, o.z)) } }; m.dyed("body", "coral_white", move b, |q, n| ink(0xF6E3B8, 0.5)); m
+}
+
+// ------------------------------------------------------------------ jellies
+/// The bell of a jelly: a dome with a lobed hem, thick at the top and thin as paper at the edge.
+priv fn bell(out: [bloodshot.Profile3D], n: u32, lobes: f32, flare: f32, y0: f32, y1: f32) -> bloodshot.Mesh3D { bend(lathe(out, n), 80.0, |q| { let a = std.f32.atan2(q.x, q.z); let k = ramp(y0, y1, q.y); let w = ab(cs(a * lobes * 0.5)); let r = 1.0 + k * flare * (w - 0.55) + 0.012 * sn(a * lobes) * ramp(0.0, 0.5, v(q.x, 0.0, q.z).length()); v(q.x * r, q.y - k * flare * 0.55 * w + k * flare * 0.25, q.z * r) }) }
+priv fn frill(mut m: bloodshot.Mesh3D, a: f32, r0: f32, y0: f32, long: f32, wide: f32, seed: u64) { let o = v(sn(a), 0.0, cs(a)); let t = v(cs(a), 0.0, -sn(a)); let ph = rnd(seed) * 6.0; put(mut m, sheet(4u64, 20u64, true, 80.0, |u, w| { let c = u - 0.5; let sway = 0.10 * sn(w * 5.0 + ph) * w * long; let e = wide * (1.0 - 0.75 * w) * (0.7 + 0.3 * sn(w * 9.0 + ph)); o.mul(r0 * (1.0 - 0.3 * w) + sway + 0.5 * e * sn(w * 34.0 * (0.9 + 0.2 * c) + ph) * ab(c)).add(t.mul(c * e * 1.6 + 0.6 * sway)).add(v(0.0, y0 - w * long, 0.0)) }), at(0.0, 0.0, 0.0)) }
+priv fn threads(mut m: bloodshot.Mesh3D, n: u64, r: f32, y0: f32, long: f32, th: f32, sides: u64, seed: u64) { for i in 0..n { let a = (i.to_f32() + 0.5) * 6.28318 / n.to_f32(); let o = v(sn(a), 0.0, cs(a)); let t = v(cs(a), 0.0, -sn(a)); let l = long * (0.62 + 0.38 * rnd(seed + i)); let ph = rnd(seed + i * 3) * 6.28; let pts = trace(6u64, |k| o.mul(r * (1.0 - 0.20 * k) + 0.055 * long * sn(k * 6.0 + ph) * k).add(t.mul(0.06 * long * cs(k * 5.0 + ph) * k)).add(v(0.0, y0 - l * k, 0.0))); tube(mut m, pts.view_of(), [th, th * 0.9, th * 0.8, th * 0.65, th * 0.5, th * 0.25], sides, 2u64) } }
+priv fn dots(mut m: bloodshot.Mesh3D, at_: bloodshot.V3, r: f32, n: u32) { put(mut m, bloodshot.Mesh3D.icosphere(r, n), at(at_.x, at_.y, at_.z)) }
+priv fn jelly_a() -> Model { // a moon jelly the size of an umbrella: origin in the middle of the bell
+    let m = model("jelly_a"); m.pivot("tentacle", 0.0, 0.0, 0.0)
+    m.dyed("bell", "jelly", bell([p(0.0, 0.250), p(0.10, 0.243), p(0.21, 0.215), p(0.31, 0.165), p(0.385, 0.095), p(0.430, 0.015), p(0.446, -0.060), p(0.440, -0.088), p(0.428, -0.062), p(0.408, 0.010), p(0.355, 0.082), p(0.27, 0.138), p(0.17, 0.168), p(0.08, 0.150), p(0.0, 0.120)], 64u32, 16.0, 0.11, 0.03, -0.085), |q, n| { let a = std.f32.atan2(q.x, q.z); let r = v(q.x, 0.0, q.z).length(); let ray_ = ramp(0.75, 1.0, cs(a * 16.0)) * ramp(0.10, 0.25, r); let c = ink(0x3E7FC8, 0.35 * ramp(0.42, 0.15, r)); c = over(c, ink(0xF4FBFF, 0.55 * ray_)); over(c, ink(0x7C5CE0, 0.65 * ramp(0.02, -0.07, q.y))) })
+    // four horseshoes of light under the skin
+    let g = mesh(); for i in 0..4 { let a = i.to_f32() * 1.5708 + 0.785; let o = v(sn(a) * 0.125, 0.182, cs(a) * 0.125).add(v(0.0, 0.047, 0.0)); let pts: Vec<bloodshot.V3> = []; let rr: Vec<f32> = []; for k in 0..9 { let b = a + 3.1416 + (k.to_f32() / 8.0 - 0.5) * 4.6; pts.push(o.add(v(sn(b) * 0.066, 0.020 * cs(b - a), cs(b) * 0.066))); rr.push(0.015 * (0.55 + 0.45 * sn(k.to_f32() / 8.0 * 3.1416))) }; tube(mut g, pts.view_of(), rr.view_of(), 6u64, 2u64) }; m.dyed("bell", "glow_magenta", move g, |q, n| ink(0xFFC0F0, 0.4 * ramp(0.4, 1.0, n.y)))
+    let b = mesh(); for i in 0..16 { let a = (i.to_f32() + 0.5) * 0.392699; dots(mut b, v(sn(a) * 0.442, -0.070, cs(a) * 0.442), 0.0095, 1u32) }; m.add("bell", "glow_cyan", move b)
+    let t = mesh(); threads(mut t, 32u64, 0.432, -0.065, 0.85, 0.0050, 4u64, 60u64); m.dyed("tentacle", "jelly", move t, |q, n| ink(0x7C5CE0, 0.6 * ramp(-0.9, -0.1, q.y)))
+    let f = mesh(); for i in 0..4 { frill(mut f, i.to_f32() * 1.5708, 0.075, 0.135, 0.95, 0.170, i + 70) }; m.dyed("tentacle", "jelly_pink", move f, |q, n| over(ink(0xFFFFFF, 0.35 * ramp(0.2, 0.8, sn(q.y * 60.0))), ink(0x9A54D8, 0.5 * ramp(-0.35, -0.85, q.y)))); m
+}
+priv fn jelly_b() -> Model { // the tall one from the trench: a crimson helmet with lines of light running down it
+    let m = model("jelly_b"); m.pivot("tentacle", 0.0, -0.10, 0.0)
+    m.dyed("bell", "jelly_pink", bell([p(0.0, 0.560), p(0.045, 0.545), p(0.090, 0.490), p(0.135, 0.400), p(0.180, 0.300), p(0.225, 0.205), p(0.232, 0.180), p(0.262, 0.130), p(0.290, 0.040), p(0.300, -0.050), p(0.285, -0.135), p(0.270, -0.150), p(0.262, -0.120), p(0.270, -0.040), p(0.255, 0.050), p(0.205, 0.150), p(0.120, 0.300), p(0.0, 0.420)], 64u32, 12.0, 0.17, 0.02, -0.15), |q, n| { let a = std.f32.atan2(q.x, q.z); let c = ink(0xC01E5A, 0.72 * ramp(0.55, 0.05, q.y) + 0.10); c = over(c, ink(0x4A0E5C, 0.6 * ramp(0.02, 0.0, ab(q.y - 0.188)) + 0.35 * ramp(0.6, 1.0, cs(a * 12.0)))); over(c, ink(0xFFD0F0, 0.5 * ramp(-0.08, -0.15, q.y))) })
+    let h = mesh(); put(mut h, bend(bloodshot.Mesh3D.icosphere(1.0, 3u32), 80.0, |q| v(q.x * 0.085 * (1.2 - 0.5 * q.y), 0.255 + q.y * 0.165, q.z * 0.085 * (1.2 - 0.5 * q.y))), at(0.0, 0.0, 0.0)); m.dyed("bell", "glow_red", move h, |q, n| ink(0xFFC060, 0.55 * ramp(0.2, 0.42, q.y)))
+    let g = mesh(); for i in 0..12 { let a = i.to_f32() * 0.5236; let o = v(sn(a), 0.0, cs(a)); for k in 0..11 { let t = k.to_f32() / 10.0; let y = 0.50 - 0.58 * t; let r = if y > 0.205 { 0.075 + (0.500 - y) * 0.505 } else if y > 0.13 { 0.226 + (0.205 - y) * 0.48 } else { 0.262 + 0.036 * ramp(0.13, -0.05, y) }; dots(mut g, o.mul(r + 0.004).add(v(0.0, y, 0.0)), 0.0052 + 0.0052 * t, 0u32) } }; m.add("bell", "glow_cyan", move g)
+    let t = mesh(); threads(mut t, 12u64, 0.275, -0.12, 1.55, 0.0135, 6u64, 90u64); m.dyed("tentacle", "jelly_pink", move t, |q, n| over(ink(0xC01E5A, 0.75), ink(0xFFE0F4, 0.8 * ramp(0.75, 0.95, sn(q.y * 48.0)))))
+    let f = mesh(); for i in 0..4 { frill(mut f, i.to_f32() * 1.5708 + 0.4, 0.055, 0.09, 0.75, 0.10, i + 170) }; m.dyed("tentacle", "jelly", move f, |q, n| ink(0xE05CC8, 0.55)); m
+}
+
+// ------------------------------------------------------------------ the angler
+priv fn angler_hull(m: bloodshot.V3) -> f32 {
+    let d = ell(m, v(0.0, 0.02, -0.02), v(0.36, 0.42, 0.48)); d = un(d, cap(v(m.x * 1.5, m.y, m.z), v(0.0, 0.03, -0.25), v(0.0, 0.05, -0.72), 0.26, 0.075) / 1.3, 0.14)
+    d = un(d, ell(m, v(0.0, -0.17, 0.30), v(0.315, 0.20, 0.27)), 0.09) // the jaw sticks out
+    un(d, ell(m, v(0.13, 0.27, 0.24), v(0.13, 0.11, 0.17)), 0.08)
+}
+/// The line of the mouth, seen from in front: a very long frown.
+priv fn angler_lip(x: f32) -> f32 { 0.085 - 1.35 * x * x }
+priv fn angler_gape(x: f32) -> f32 { 0.120 * sq(1.0 - x * x / 0.090) }
+priv fn angler_front(x: f32, y: f32) -> f32 { let z = 1.2f32; for i in 0..60 { let e = angler_hull(v(ab(x), y, z)); if e < 0.0008 { break }; z -= e * 0.8; if z < -0.5 { break } }; z }
+priv fn angler_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z); let h = angler_hull(m); let y = q.y - angler_lip(m.x); let g = angler_gape(mn(m.x, 0.299)); let slot = mx(ab(y) - g, m.x - 0.297)
+    let d = h
+    if q.z > 0.0 { let rim = sq(mx(0.0, slot) * mx(0.0, slot) + h * h) - 0.030; if slot > -0.05 { d = un(d, sq(slot * slot + h * h) - 0.024, 0.030) } else { d = mn(d, rim + 1.0) }; d = cut(d, -mx(slot, mx(h - 0.08, 0.02 - q.z)), 0.012) }
+    // eye sockets, gill, bristling warts
+    let e = v(0.205, 0.300, 0.335); d = un(d, m.sub(e).length() - 0.066, 0.030); d = cut(d, -(m.sub(e.add(v(0.030, 0.012, 0.045))).length() - 0.050), 0.008)
+    d = cut(d, -cap(m, v(0.345, 0.06, -0.12), v(0.315, -0.16, -0.10), 0.014, 0.010), 0.030)
+    let w = sn(m.x * 31.0 + 1.0) * sn(m.y * 29.0 + 2.0 * sn(m.z * 7.0)) * sn(m.z * 27.0); d -= 0.017 * ramp(0.42, 0.9, w); d + 0.007 * fuzz(m, 14.0) + 0.0025 * fuzz(m, 42.0)
+}
+priv fn ragged(mut m: bloodshot.Mesh3D, o: bloodshot.V3, u: bloodshot.V3, w: bloodshot.V3, bow: bloodshot.V3, long: f32, wide: f32, spread: f32, rays: u64) { // a fin of spines with skin hung between them
+    let n = rays * 2; put(mut m, sheet(n, 4u64, true, 60.0, |a, b| { let k = a * n.to_f32(); let on = 0.5 + 0.5 * cs(k * 3.14159); let c = a - 0.5; let l = long * (1.0 - 0.9 * c * c) * (0.74 + 0.26 * on); o.add(u.add(w.mul(c * spread)).unit().mul(l * b)).add(w.mul(c * wide)).add(bow.mul(b * b * long * 0.30)).add(u.cross(w).unit().mul(0.012 * (on - 0.5) * b)) }), at(0.0, 0.0, 0.0))
+    for i in 0..(rays + 1) { let c = i.to_f32() / rays.to_f32() - 0.5; let l = long * (1.0 - 0.9 * c * c); let d = u.add(w.mul(c * spread)).unit(); let pts = trace(3u64, |b| o.add(d.mul(l * b * 1.06)).add(w.mul(c * wide)).add(bow.mul(b * b * long * 0.33))); tube(mut m, pts.view_of(), [long * 0.030, long * 0.020, long * 0.005], 5u64, 1u64) }
+}
+priv fn angler() -> Model { // origin in the middle of the body
+    let m = model("angler"); m.dyed("body", "hide_seal", grow(.Angler, v(-0.50, -0.52, -0.86), v(0.50, 0.58, 0.72), 0.0170, 7000u64), |q, n| {
+        let c = ink(0x2A1C22, 0.80); c = over(c, ink(0x6E4A44, 0.55 * ramp(0.15, 0.65, fuzz(q, 9.0)))); c = over(c, ink(0x8E6A5C, 0.50 * ramp(-0.2, -0.8, n.y))); c = over(c, ink(0x3C2F52, 0.45 * ramp(0.3, 0.9, n.y))); let in_ = ramp(-0.030, -0.075, angler_hull(v(ab(q.x), q.y, q.z))); over(c, ink(0x7E1626, 0.92 * in_))
+    })
+    let t = mesh(); for i in 0..15 { let x = -0.265 + 0.530 * i.to_f32() / 14.0; for up in [1.0f32, -1.0f32] { let xx = x + 0.016 * up; if ab(xx) > 0.272 { continue }; let g = angler_gape(xx); let y = angler_lip(xx) + up * (g + 0.012); let z = angler_front(xx, y); let l = (0.075 + 0.085 * rnd(i * 2 + (if up > 0.0 { 0u64 } else { 40u64 }))) * (1.15 - 2.6 * ab(xx)) * (if up < 0.0 { 1.25 } else { 1.0 }); let a = v(xx, y + up * 0.012, z - 0.006); tube(mut t, [a, a.add(v(0.0, -up * l * 0.55, 0.012)), a.add(v(-xx * 0.12, -up * l, -0.022))], [0.0115, 0.0082, 0.0012], 6u64, 1u64) } }
+    m.dyed("body", "bone", move t, |q, n| ink(0xE8F2E0, 0.45))
+    for s in [1.0f32, -1.0f32] { let o = v(s * 0.222, 0.306, 0.360); let b = mesh(); dots(mut b, o, 0.046, 2u32); let d = v(s * 0.52, 0.12, 0.84).unit(); m.dyed("body", "eye", move b, |q, n| { let a = n.dot(d); if a > 0.86 { ink(0x050506, 0.9) } else if a > 0.45 { ink(0x9AD6C8, 0.95) } else { ink(0x201418, 0.8) } }); let g = mesh(); dots(mut g, o.add(v(s * 0.010, 0.022, 0.039)), 0.0065, 1u32); m.add("body", "paint_white", move g) }
+    // the rod and the lamp
+    let r = mesh(); tube(mut r, [v(0.0, 0.38, 0.16), v(0.0, 0.56, 0.20), v(0.0, 0.70, 0.36), v(0.0, 0.70, 0.58), v(0.0, 0.58, 0.72)], [0.026, 0.017, 0.013, 0.010, 0.012], 8u64, 4u64); m.dyed("body", "hide_seal", move r, |q, n| over(ink(0x3A2630, 0.8), ink(0x3FB8B0, 0.8 * ramp(0.52, 0.72, q.z))))
+    let l = mesh(); put(mut l, bend(bloodshot.Mesh3D.icosphere(1.0, 3u32), 80.0, |q| v(q.x * 0.058, 0.525 + q.y * 0.070, 0.735 + q.z * 0.058)), at(0.0, 0.0, 0.0)); for i in 0..5 { let a = i.to_f32() * 1.2566; let o = v(sn(a), 0.0, cs(a)); tube(mut l, [v(0.0, 0.468, 0.735).add(o.mul(0.022)), v(0.0, 0.410, 0.735).add(o.mul(0.050)), v(0.0, 0.350 - 0.03 * rnd(i), 0.735).add(o.mul(0.040))], [0.0070, 0.0050, 0.0020], 4u64, 2u64) }; m.dyed("body", "glow_cyan", move l, |q, n| ink(0xF4FFFC, 0.7 * ramp(0.50, 0.60, q.y)))
+    let f = mesh(); ragged(mut f, v(0.0, 0.05, -0.74), v(0.0, 0.05, -1.0).unit(), v(0.0, 1.0, 0.0), v(0.25, 0.0, 0.0), 0.36, 0.13, 1.25, 7u64); ragged(mut f, v(0.0, 0.33, -0.34), v(0.0, 0.8, -0.65).unit(), v(0.0, 0.45, 0.9).unit(), v(-0.2, 0.0, 0.0), 0.26, 0.26, 0.5, 6u64); ragged(mut f, v(0.0, -0.22, -0.46), v(0.0, -0.75, -0.66).unit(), v(0.0, -0.4, 0.9).unit(), v(0.15, 0.0, 0.0), 0.20, 0.16, 0.5, 4u64)
+    for s in [1.0f32, -1.0f32] { ragged(mut f, v(s * 0.325, -0.06, -0.16), v(s * 0.75, -0.10, -0.62).unit(), v(0.0, 1.0, 0.1).unit(), v(0.0, -0.1, -0.5), 0.27, 0.11, 0.9, 6u64) }; m.dyed("body", "kelp_red", move f, |q, n| over(ink(0x3A2430, 0.72), ink(0x2FA8A8, 0.55 * ramp(0.30, 0.62, v(ab(q.x) * 0.8, q.y * 0.9, mx(0.0, -q.z - 0.42)).length()))))
+    let g = mesh(); for i in 0..16 { let k = i.to_f32() / 15.0; for s in [1.0f32, -1.0f32] { let (o, n) = snap(.Angler, v(s * (0.40 - 0.28 * k), 0.10 + 0.05 * sn(k * 9.0), 0.10 - 0.76 * k)); dots(mut g, o, 0.0105 - 0.004 * k, 1u32) } }; for i in 0..9 { let a = (i.to_f32() - 4.0) * 0.062; let (o, n) = snap(.Angler, v(a, -0.34 + 0.9 * a * a, 0.50)); dots(mut g, o, 0.0085, 1u32) }; m.add("body", "glow_cyan", move g); m
+}
+
+// ------------------------------------------------------------------ the squid: swims mantle first, so the point of it is +Z and the arms trail behind
+priv fn squid_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z); let d = ell(m, v(0.0, 0.0, 1.10), v(0.42, 0.38, 1.35)); d = un(d, cap(m, v(0.0, 0.0, 1.6), v(0.0, 0.0, 2.92), 0.30, 0.03), 0.20)
+    d = un(d, sq((v(q.x, q.y * 1.08, 0.0).length() - 0.315) * (v(q.x, q.y * 1.08, 0.0).length() - 0.315) + (q.z + 0.05) * (q.z + 0.05)) - 0.040, 0.07) // the collar
+    d = cut(d, -mx(v(q.x, q.y, 0.0).length() - 0.29, q.z + 0.02), 0.03)
+    let hd = un(ell(m, v(0.0, 0.0, -0.32), v(0.245, 0.225, 0.36)), ell(m, v(0.175, 0.02, -0.34), v(0.125, 0.135, 0.17)), 0.06); hd = cut(hd, -(m.sub(v(0.275, 0.03, -0.34)).length() - 0.095), 0.020); hd = un(hd, cap(m, v(0.0, 0.0, -0.45), v(0.0, 0.0, -0.80), 0.19, 0.13), 0.08); d = mn(d, hd)
+    d = un(d, cap(m, v(0.0, -0.24, 0.08), v(0.0, -0.27, -0.30), 0.085, 0.060), 0.04); d = cut(d, -(m.sub(v(0.0, -0.275, -0.38)).length() - 0.055), 0.01) // the funnel
+    if q.z > 1.0 { let o = [pt(-0.2, 1.62), pt(0.18, 1.55), pt(0.50, 1.66), pt(0.80, 1.92), pt(0.86, 2.12), pt(0.62, 2.42), pt(0.28, 2.76), pt(-0.2, 2.95)]; let e = poly(o, m.x, m.z); let w = 0.030 * sn(m.z * 9.0) * ramp(0.3, 0.8, m.x); d = un(d, cut(e, ab(m.y - w) - (0.012 + 0.05 * mn(1.0, mx(0.0, -e) * 4.0)), 0.03), 0.09) }
+    d + 0.004 * fuzz(q, 11.0)
+}
+priv fn squid_ink(q: bloodshot.V3, n: bloodshot.V3) -> u32 { let c = ink(0x96342E, 0.92); c = over(c, ink(0x6A1E2E, 0.65 * ramp(0.1, 0.9, n.y))); c = over(c, ink(0xF0C8B4, 0.72 * ramp(-0.15, -0.8, n.y))); over(c, ink(0x5A1420, 0.60 * ramp(0.35, 0.7, fuzz(q, 21.0)))) }
+priv fn cups(mut m: bloodshot.Mesh3D, a: bloodshot.V3, b: bloodshot.V3, n: bloodshot.V3, r0: f32, r1: f32, k: u64) { for i in 0..k { let t = (i.to_f32() + 0.5) / k.to_f32(); let r = r0 + (r1 - r0) * t; put(mut m, lathe([p(1.0, -0.4), p(1.0, 0.35), p(0.72, 0.55), p(0.45, 0.10), p(0.0, 0.05)], 6u32), stand(a.add(b.sub(a).mul(t)), n, t * 9.0, r)) } }
+priv fn squid_arm(i: u64, k: f32) -> bloodshot.V3 { let h = (i.to_f32() + 0.5) * 0.7854; let o = v(sn(h), cs(h), 0.0); let t = v(cs(h), -sn(h), 0.0); let ph = rnd(i + 5) * 6.28; let l = 1.75 + 0.5 * rnd(i + 2); o.mul(0.105 + 0.36 * sn(k * 2.6) * (0.6 + 0.4 * rnd(i + 11)) + 0.10 * sn(k * 6.0 + ph) * k).add(t.mul(0.20 * sn(k * 4.5 + ph) * k)).add(v(0.0, 0.0, -0.66 - l * k)) }
+priv fn squid_long(s: f32, k: f32) -> bloodshot.V3 { v(s * (0.14 + 0.62 * sn(k * 2.4) + 0.10 * sn(k * 8.0)), -0.05 - 0.34 * sn(k * 3.0) + 0.10 * s * sn(k * 6.0), -0.62 - 2.45 * k) }
+priv fn squid() -> Model {
+    let m = model("squid"); m.dyed("body", "hide_belly", grow(.Squid, v(-1.0, -0.5, -1.05), v(1.0, 0.5, 3.1), 0.032, 6400u64), squid_ink)
+    for s in [1.0f32, -1.0f32] { eyeball(mut m, "body", v(s * 0.225, 0.03, -0.34), v(s * 0.97, 0.04, -0.12).unit(), 0.098, 0xD8B048, 0.78, 3u32) }
+    let a = mesh(); let c = mesh(); let g = mesh()
+    for i in 0..8 { let h = (i.to_f32() + 0.5) * 0.7854; let o = v(sn(h), cs(h), 0.0); let t = v(cs(h), -sn(h), 0.0); let ph = rnd(i + 5) * 6.28; let l = 1.75 + 0.5 * rnd(i + 2); let pts: Vec<bloodshot.V3> = []; let r: Vec<f32> = []; for k in 0..8 { let u = k.to_f32() / 7.0; pts.push(squid_arm(i, u)); r.push(0.082 * (1.0 - u) + 0.006) }; tube(mut a, pts.view_of(), r.view_of(), 8u64, 2u64)
+        for k in 0..12 { let u = 0.16 + 0.066 * k.to_f32(); let x = squid_arm(i, u); let rr = 0.082 * (1.0 - u) + 0.006; let dn = o.mul(-1.0); let ax = squid_arm(i, u + 0.02).sub(squid_arm(i, u - 0.02)).unit(); let n = dn.sub(ax.mul(dn.dot(ax))).unit(); let sd = n.cross(ax); for z in [1.0f32, -1.0f32] { put(mut c, lathe([p(1.0, -0.4), p(0.88, 0.48), p(0.40, 0.10), p(0.0, 0.10)], 5u32), stand(x.add(n.mul(rr * 0.92)).add(sd.mul(z * rr * 0.45)), n.add(sd.mul(0.35 * z)).unit(), 0.0, rr * 0.36)) } }
+        dots(mut g, squid_arm(i, 1.0), 0.020, 1u32) }
+    for s in [1.0f32, -1.0f32] { let pts: Vec<bloodshot.V3> = []; let r: Vec<f32> = []; for k in 0..11 { let u = k.to_f32() / 10.0; pts.push(squid_long(s, u)); r.push(if u < 0.74 { 0.036 } else { 0.036 + 0.050 * sn((u - 0.74) / 0.26 * 3.0) }) }; tube(mut a, pts.view_of(), r.view_of(), 8u64, 2u64); for k in 0..9 { let u = 0.78 + 0.022 * k.to_f32(); let rr = 0.036 + 0.050 * sn((u - 0.74) / 0.26 * 3.0); let n = v(-s, 0.25, 0.0).unit(); let sd = v(0.0, 1.0, 0.0); for z in [1.0f32, -1.0f32] { put(mut c, lathe([p(1.0, -0.4), p(0.88, 0.48), p(0.40, 0.10), p(0.0, 0.10)], 6u32), stand(squid_long(s, u).add(n.mul(rr * 0.85)).add(sd.mul(z * rr * 0.45)), n, 0.0, rr * 0.34)) } } }
+    m.dyed("body", "hide_belly", move a, |q, n| squid_ink(q, n)); m.dyed("body", "bone", move c, |q, n| ink(0xF2D8CC, 0.5))
+    for i in 0..15 { let k = i.to_f32() / 14.0; for s in [0.55f32, -0.55f32, 1.75f32, -1.75f32] { let z = 0.10 + 2.2 * k; let (o, n) = snap(.Squid, v(sn(s) * 0.5 * (1.0 - 0.6 * k), -cs(s) * 0.5 * (1.0 - 0.6 * k), z)); dots(mut g, o, 0.019 - 0.007 * k, 0u32) } }; for s in [1.0f32, -1.0f32] { for i in 0..7 { let h = i.to_f32() * 0.6 - 1.8; let (o, n) = snap(.Squid, v(s * 0.29, 0.03 - 0.145 * cs(h), -0.34 + 0.145 * sn(h))); dots(mut g, o, 0.013, 1u32) } }; m.add("body", "glow_cyan", move g); m
+}
+
+// ------------------------------------------------------------------ the octopus, sitting
+priv fn octo_arm(i: u64, k: f32) -> bloodshot.V3 {
+    let h = (i.to_f32() + 0.5) * 0.7854; let s = if i % 2 == 0 { 1.0f32 } else { -1.0 }; let far = 0.56 + 0.14 * rnd(i + 3)
+    if k < 0.55 { let u = k / 0.55; let b = h + s * 0.22 * u * u; let r = 0.07 + (far - 0.07) * u; return v(sn(b) * r, 0.245 * (1.0 - u) * (1.0 - u) + 0.055 + 0.05 * sn(u * 5.0 + i.to_f32()) * u * (1.0 - u), cs(b) * r) }
+    // then it curls up on itself like a fern
+    let u = (k - 0.55) / 0.45; let b = h + s * 0.22; let c = v(sn(b), 0.0, cs(b)); let t = v(cs(b), 0.0, -sn(b)).mul(s); let w = u * 5.6; let r = 0.105 * (1.0 - 0.68 * u); let o = c.mul(far).add(t.mul(0.105)).add(v(0.0, 0.055, 0.0)); let lean = 0.35 + 0.6 * rnd(i + 8); o.add(t.mul(-cs(w) * r)).add(c.mul(sn(w) * r)).add(v(0.0, lean * r * (1.0 - cs(w)) * 0.9 + 0.03 * u, 0.0))
+}
+priv fn octo_thick(k: f32) -> f32 { 0.058 * (1.0 - k) + 0.009 }
+priv fn octo_skin(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z); let d = ell(m, v(0.0, 0.335, 0.03), v(0.150, 0.150, 0.150)); d = un(d, ell(v(q.x, q.y, q.z + 0.42 * (q.y - 0.55)), v(0.0, 0.590, -0.075), v(0.188, 0.235, 0.190)), 0.07); d = un(d, ell(m, v(0.092, 0.435, 0.105), v(0.055, 0.060, 0.056)), 0.030)
+    d = cut(d, -(m.sub(v(0.122, 0.446, 0.148)).length() - 0.036), 0.012); d = un(d, cap(m, v(0.10, 0.33, -0.10), v(0.165, 0.315, -0.02), 0.035, 0.022), 0.02)
+    let web = 9.0f32; for i in 0..8 { let a = octo_arm(i, 0.0); let b = octo_arm(i, 0.16); let c = octo_arm(i, 0.30); web = un(web, mn(cap(q, a, b, 0.066, 0.056), cap(q, b, c, 0.056, 0.047)), 0.075) }; d = un(d, web, 0.06)
+    d - 0.0060 * ramp(0.35, 0.9, sn(m.x * 60.0) * sn(m.y * 57.0 + 1.0) * sn(m.z * 61.0)) * ramp(0.28, 0.45, q.y) + 0.0035 * fuzz(q, 24.0)
+}
+priv fn octo_ink(q: bloodshot.V3, n: bloodshot.V3) -> u32 { let c = ink(0xA83E20, 0.93); c = over(c, ink(0x7A2430, 0.62 * ramp(0.05, 0.55, fuzz(q, 11.0)))); c = over(c, ink(0xF2B070, 0.55 * ramp(0.35, 0.7, fuzz(q.add(v(1.0, 2.0, 0.0)), 27.0)))); over(c, ink(0xF0CDB4, 0.80 * ramp(-0.25, -0.8, n.y))) }
+priv fn octopus() -> Model {
+    let m = model("octopus"); m.dyed("body", "hide_belly", grow(.Octo, v(-0.50, -0.05, -0.50), v(0.50, 0.90, 0.50), 0.0125, 5600u64), octo_ink); let a = mesh(); let c = mesh()
+    for i in 0..8 { let pts: Vec<bloodshot.V3> = []; let r: Vec<f32> = []; for k in 0..15 { let u = 0.06 + 0.94 * k.to_f32() / 14.0; pts.push(octo_arm(i, u)); r.push(octo_thick(u)) }; tube(mut a, pts.view_of(), r.view_of(), 9u64, 1u64)
+        for k in 0..20 { let u = 0.24 + 0.036 * k.to_f32(); let x = octo_arm(i, u); let ax = octo_arm(i, u + 0.01).sub(octo_arm(i, u - 0.01)).unit(); let w = if u < 0.55 { v(0.0, -1.0, 0.0) } else { let s = if i % 2 == 0 { 1.0f32 } else { -1.0 }; let h = (i.to_f32() + 0.5) * 0.7854 + s * 0.22; let o = v(sn(h), 0.0, cs(h)).mul(0.56 + 0.14 * rnd(i + 3)).add(v(cs(h), 0.0, -sn(h)).mul(s * 0.105)).add(v(0.0, 0.10, 0.0)); o.sub(x).unit() }; let n = w.sub(ax.mul(w.dot(ax))).unit(); let sd = n.cross(ax); let rr = octo_thick(u); for z in [1.0f32, -1.0f32] { let d = n.add(sd.mul(0.75 * z)).unit(); put(mut c, lathe([p(1.0, -0.5), p(0.88, 0.48), p(0.40, 0.05), p(0.0, 0.05)], 5u32), stand(x.add(d.mul(rr * 0.95)), d, 0.0, rr * 0.36)) } } }
+    m.dyed("body", "hide_belly", move a, octo_ink); m.dyed("body", "bone", move c, |q, n| ink(0xF6D6C4, 0.6))
+    for s in [1.0f32, -1.0f32] { let o = v(s * 0.112, 0.446, 0.128); let b = mesh(); dots(mut b, o, 0.040, 3u32); let d = v(s * 0.62, 0.06, 0.78).unit(); m.dyed("body", "eye", move b, |q, n| { let a = n.dot(d); let y = ab(q.y - o.y); if a > 0.50 && y < 0.0085 { ink(0x050506, 0.9) } else if a > 0.35 { ink(0xE0B83A, 0.95) } else { ink(0x5A2018, 0.8) } }); let g = mesh(); dots(mut g, o.add(d.mul(0.0375)).add(v(0.0, 0.014, 0.0)), 0.0055, 1u32); m.add("body", "paint_white", move g) }
+    m
+}
+
+// ------------------------------------------------------------------ red tube worms
+priv fn worm_at(a: f32, r: f32, out: f32, h: f32, ph: f32, k: f32) -> bloodshot.V3 { v(sn(a) * (r + out * k * k * 0.75) + 0.05 * sn(k * 5.0 + ph) * k, -0.06 + (h + 0.06) * k, cs(a) * (r + out * k * k * 0.75) + 0.05 * cs(k * 4.0 + ph) * k) }
+priv fn gill(o: bloodshot.V3, td: bloodshot.V3, long: f32, y: f32, e: f32, z: f32) -> bloodshot.V3 { o.mul(e).add(td.mul(z)).add(v(0.0, y * long, 0.0)) }
+priv fn worms() -> Model {
+    let m = model("worms"); let t = mesh(); let red = mesh(); let hot = mesh()
+    for i in 0..26 { let a = i.to_f32() * 2.39996; let r = 0.50 * sq((i.to_f32() + 0.3) / 26.0); let h = (1.62 - 1.35 * r) * (0.72 + 0.42 * rnd(i + 5)); let w = 0.030 + 0.016 * rnd(i + 17); let ph = rnd(i + 40) * 6.28; let out = 0.10 + 0.75 * r
+        let pts: Vec<bloodshot.V3> = []; let rr: Vec<f32> = []; for k in 0..9 { let u = k.to_f32() / 8.0; pts.push(worm_at(a, r, out, h, ph, u)); rr.push(w * (0.80 + 0.30 * u) * (if k % 2 == 0 { 1.0 } else { 0.90 })) }; tube(mut t, pts.view_of(), rr.view_of(), 8u64, 1u64)
+        let top = worm_at(a, r, out, h, ph, 1.0); let up = worm_at(a, r, out, h, ph, 1.0).sub(worm_at(a, r, out, h, ph, 0.94)).unit(); let s = stand(top, up, ph, w / 0.040); put(mut t, lathe([p(0.030, -0.03), p(0.042, -0.030), p(0.050, 0.0), p(0.047, 0.012), p(0.036, 0.006), p(0.030, -0.03)], 10u32), s)
+        let long = 0.26 + 0.12 * rnd(i + 80); let pl = mesh(); tube(mut pl, [v(0.0, -0.02, 0.0), v(0.0, long * 0.5, 0.012), v(0.0, long * 0.94, 0.0)], [0.026, 0.020, 0.004], 6u64, 2u64)
+        for b in 0..8 { let g = b.to_f32() * 0.7854; let o = v(sn(g), 0.0, cs(g)); let td = v(cs(g), 0.0, -sn(g)); let p0 = gill(o, td, long, 0.06, 0.018, 0.0); let p1 = gill(o, td, long, 0.32, 0.056, 0.007); let p2 = gill(o, td, long, 0.62, 0.064, -0.006); let p3 = gill(o, td, long, 1.0 - 0.10 * rnd(i * 20 + b), 0.034, 0.0); let q1 = gill(o, td, long, 0.36, 0.014, 0.0); let q2 = gill(o, td, long, 0.70, 0.012, 0.0); let nr = td; for (x, y, z) in [(p0, p1, q1), (q1, p1, p2), (q1, p2, q2), (q2, p2, p3)] { flat3(mut pl, x, y, z); flat3(mut pl, x, z, y) } }
+        put(mut red, pl, s); if i % 2 == 0 { let ti = mesh(); for b in 0..6 { let g = b.to_f32() * 1.0472; dots(mut ti, v(sn(g) * 0.050, long * (0.72 + 0.12 * rnd(i * 9 + b)), cs(g) * 0.050), 0.0055, 0u32) }; put(mut hot, ti, s) } }
+    m.dyed("body", "bone", move t, |q, n| { let c = ink(0xF4EEDC, 0.4); c = over(c, ink(0x8E7A58, 0.55 * ramp(0.2, 0.9, sn(q.y * 74.0 + 3.0 * fuzz(q, 3.0))))); c = over(c, ink(0x2B2622, 0.85 * ramp(0.55, 0.0, q.y))); over(c, ink(0xB8542E, 0.35 * ramp(0.3, 0.7, fuzz(q, 6.0)))) }); m.dyed("body", "kelp_red", move red, |q, n| over(ink(0xE01C18, 0.85), ink(0x5A0814, 0.6 * ramp(0.2, -0.6, n.y)))); m.add("body", "glow_red", move hot)
+    let rk = mesh(); for i in 0..7 { let a = i.to_f32() * 0.9; let r = if i == 0 { 0.0f32 } else { 0.40 }; let s = 0.24 + 0.14 * rnd(i + 3); put(mut rk, bend(bloodshot.Mesh3D.icosphere(1.0, 2u32), 45.0, |q| q.mul(1.0 + 0.16 * fuzz(q.add(v(i.to_f32(), 0.0, 0.0)), 3.1) + 0.07 * fuzz(q, 9.0)).mul(s)), bloodshot.Transform3D { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.62, 0.0), z: v(0.0, 0.0, 1.0), origin: v(sn(a) * r, -0.02, cs(a) * r) }) }; m.dyed("body", "rock_dark", move rk, |q, n| if fuzz(q, 12.0) > 0.25 { ink(0xB8542E, 0.35) } else { ink(0xD8C060, 0.25 * ramp(0.6, 1.0, n.y)) }); m
+}
+
+// ------------------------------------------------------------------ anemone
+priv fn anemone() -> Model {
+    let m = model("anemone"); m.dyed("body", "coral_pink", bend(lathe([p(0.0, -0.02), p(0.205, -0.02), p(0.215, 0.012), p(0.172, 0.055), p(0.142, 0.130), p(0.150, 0.215), p(0.190, 0.262), p(0.208, 0.285), p(0.196, 0.302), p(0.150, 0.292), p(0.080, 0.276), p(0.040, 0.284), p(0.018, 0.262), p(0.0, 0.250)], 40u32), 60.0, |q| { let a = std.f32.atan2(q.x, q.z); let k = 1.0 + 0.035 * cs(a * 10.0) * ramp(0.28, 0.1, q.y) + 0.05 * sn(a * 3.0 + 1.0) * ramp(0.08, 0.0, q.y); v(q.x * k, q.y, q.z * k) }), |q, n| { let a = std.f32.atan2(q.x, q.z); let c = ink(0x8E2A4E, 0.65 * ramp(0.30, 0.0, q.y)); c = over(c, ink(0xF6D2A8, 0.55 * ramp(0.3, 0.9, cs(a * 10.0)) * ramp(0.28, 0.2, q.y))); over(c, ink(0xE8D050, 0.6 * ramp(0.09, 0.03, v(q.x, 0.0, q.z).length()) * ramp(0.2, 0.26, q.y))) })
+    let t = mesh(); let g = mesh(); for i in 0..66 { let ring = if i < 14 { 0u64 } else if i < 36 { 1u64 } else { 2u64 }; let n = if ring == 0 { 14.0f32 } else if ring == 1 { 22.0 } else { 30.0 }; let a = i.to_f32() * 6.28318 / n + 0.2 * rnd(i) + ring.to_f32() * 0.17; let o = v(sn(a), 0.0, cs(a)); let sd = v(cs(a), 0.0, -sn(a)); let r = 0.100 + 0.045 * ring.to_f32(); let lean = 0.10 + 0.40 * ring.to_f32(); let l = 0.215 * (0.85 + 0.35 * rnd(i + 90)); let b = (rnd(i + 200) - 0.5) * 0.11; let pts = trace(6u64, |k| o.mul(r + l * lean * k + 0.035 * sn(k * 4.0)).add(sd.mul(b * k * k)).add(v(0.0, 0.282 + l * (k * (1.05 - 0.22 * ring.to_f32()) - 0.42 * lean * k * k), 0.0))); let w = 0.0155 - 0.0015 * ring.to_f32(); let tip = pts[5]; tube(mut t, pts.view_of(), [w, w * 0.92, w * 0.82, w * 0.72, w * 0.88, w * 0.35], 6u64, 1u64); if i % 3 == 0 { dots(mut g, tip, 0.0062, 0u32) } }
+    m.dyed("body", "jelly_pink", move t, |q, n| { let r = v(q.x, 0.0, q.z).length(); let c = ink(0xB8386E, 0.65 * ramp(0.42, 0.30, q.y)); over(c, ink(0xD8F08C, 0.80 * ramp(0.42, 0.50, q.y + 0.42 * mx(0.0, r - 0.10)))) }); m.add("body", "glow_lime", move g); m
+}
+
+// ------------------------------------------------------------------ the lamp flower: a glowing polyp on a stalk
+priv fn lamp_flower(name: str, far: bool) -> Model {
+    let m = model(name); let st = mesh(); let pe = mesh(); let core = mesh(); let tips = mesh(); let heads = [(v(0.10, 1.00, 0.10), 0.0f32, 1.0f32, 0.0f32), (v(-0.24, 0.62, 0.06), 0.7f32, 0.60f32, 2.1f32), (v(0.20, 0.46, -0.16), 1.1f32, 0.46f32, 4.0f32)]
+    for (h, seed, k, ph) in heads {
+        let n = v(h.x * 0.55, 1.0, h.z * 0.55 + 0.22).unit(); let root = v(h.x * 0.20, -0.03, h.z * 0.20); tube(mut st, [root, v(h.x * -0.12 + 0.02 * sn(ph), h.y * 0.33, h.z * 0.1), v(h.x * 0.50, h.y * 0.72, h.z * 0.4), h.sub(n.mul(0.02 * k))], [0.046 * k + 0.006, 0.030 * k + 0.004, 0.024 * k + 0.003, 0.040 * k], if far { 4u64 } else { 9u64 }, if far { 1u64 } else { 5u64 }); let s = stand(h, n, ph, k)
+        let cup = if far { lathe([p(0.0, -0.05), p(0.075, 0.02), p(0.0, 0.05)], 5u32) } else { lathe([p(0.030, -0.040), p(0.062, -0.012), p(0.082, 0.030), p(0.074, 0.048), p(0.0, 0.040)], 18u32) }; put(mut st, cup, s)
+        let np = if far { 6u64 } else { 9u64 }; for layer in 0..(if far { 1u64 } else { 2u64 }) { for i in 0..np { let a = (i.to_f32() + 0.5 * layer.to_f32()) * 6.28318 / np.to_f32(); let o = v(sn(a), 0.0, cs(a)); let t = v(cs(a), 0.0, -sn(a)); let big = 1.0 - 0.24 * layer.to_f32(); let open = 1.0 - 0.32 * layer.to_f32(); put(mut pe, sheet(if far { 1u64 } else { 4u64 }, if far { 2u64 } else { 5u64 }, true, 80.0, |u, w| { let c = u - 0.5; let e = 0.118 * sq(sn(mn(1.0, w * 0.93 + 0.10) * 3.02)) * big; let r = 0.050 + (0.205 * w + 0.055 * w * w * w) * open; let y = 0.012 + (0.235 * w - 0.150 * w * w * w) * big; o.mul(r - 0.10 * c * c * w).add(t.mul(c * 2.0 * e)).add(v(0.0, y + 0.16 * c * c * w + (if far { 0.0 } else { 0.010 * sn(u * 12.0 + w * 9.0) * w }), 0.0)) }), s) } }
+        put(mut core, bend(bloodshot.Mesh3D.icosphere(1.0, if far { 0u32 } else { 2u32 }), 80.0, |q| v(q.x * 0.060, 0.092 + q.y * 0.082, q.z * 0.060)), s)
+        if !far { for i in 0..10 { let a = i.to_f32() * 0.6283 + 0.2; let o = v(sn(a), 0.0, cs(a)); let e = o.mul(0.105 + 0.03 * rnd(i)).add(v(0.0, 0.215 + 0.05 * rnd(i + 7), 0.0)); let q = mesh(); tube(mut q, [o.mul(0.045).add(v(0.0, 0.04, 0.0)), o.mul(0.070).add(v(0.0, 0.14, 0.0)), e], [0.0055, 0.0040, 0.0030], 4u64, 2u64); put(mut pe, q, s); let d = mesh(); dots(mut d, e, 0.0125, 1u32); put(mut tips, d, s) } } else { let d = mesh(); for i in 0..3 { let a = i.to_f32() * 2.094; dots(mut d, v(sn(a) * 0.11, 0.235, cs(a) * 0.11), 0.020, 0u32) }; put(mut tips, d, s) }
+    }
+    for i in 0..(if far { 3u64 } else { 7u64 }) { let a = i.to_f32() * (if far { 2.094 } else { 0.8976 }); let o = v(sn(a), 0.0, cs(a)); tube(mut st, [v(0.0, 0.09, 0.0), o.mul(0.09).add(v(0.0, 0.030, 0.0)), o.mul(0.20 + 0.06 * rnd(i)).add(v(0.0, -0.025, 0.0))], [0.040, 0.026, 0.010], if far { 3u64 } else { 6u64 }, if far { 1u64 } else { 2u64 }) }
+    m.dyed("body", "jelly", move st, |q, n| over(ink(0x2A4A7E, 0.80), over(ink(0x56F0E6, 0.35 * ramp(0.3, 1.0, sn(q.y * 60.0))), ink(0x141C34, 0.6 * ramp(0.25, 0.0, q.y))))); m.dyed("body", "jelly_pink", move pe, |q, n| { let f = 0.5 + 0.5 * sn(q.x * 38.0 + q.z * 31.0); let d = 9.0f32; for (h, seed, k, ph) in [(v(0.10, 1.00, 0.10), 0.0f32, 1.0f32, 0.0f32), (v(-0.24, 0.62, 0.06), 0.7f32, 0.60f32, 2.1f32), (v(0.20, 0.46, -0.16), 1.1f32, 0.46f32, 4.0f32)] { d = mn(d, q.sub(h).length() / k) }; over(ink(0x6A4CE8, 0.70 * ramp(0.08, 0.26, d)), ink(0xF8E8FF, 0.35 * f * ramp(0.20, 0.32, d))) })
+    m.dyed("body", "glow_cyan", move core, |q, n| ink(0xF0FFF8, 0.6 * ramp(0.2, 1.0, n.y))); m.add("body", "glow_magenta", move tips); m
+}
+
+// ------------------------------------------------------------------ the ray
+priv fn ray_whole(q: bloodshot.V3) -> f32 {
+    let m = v(ab(q.x), q.y, q.z); let d = ell(m, v(0.0, 0.0, 0.02), v(0.46, 0.150, 0.78)); d = un(d, ell(m, v(0.0, 0.03, 0.42), v(0.36, 0.125, 0.34)), 0.12)
+    let o = [pt(-0.2, 0.74), pt(0.36, 0.70), pt(0.70, 0.54), pt(1.05, 0.28), pt(1.34, -0.06), pt(1.52, -0.44), pt(1.50, -0.50), pt(1.22, -0.36), pt(0.92, -0.30), pt(0.62, -0.38), pt(0.36, -0.60), pt(-0.2, -0.70)]; let e = poly(o, m.x, m.z); let y = 0.05 * m.x * m.x - 0.03 * m.x * m.x * m.x; let th = 0.010 + 0.090 * (1.0 - 1.0 / (1.0 + 5.0 * mx(0.0, -e))) * (1.25 - 0.62 * m.x); d = un(d, cut(e, ab(m.y - y) - th, 0.03), 0.10)
+    // the horns either side of the mouth, and the mouth
+    d = un(d, cap(v(m.x, m.y * 0.6, m.z), v(0.285, 0.0, 0.66), v(0.245, -0.020, 0.98), 0.060, 0.028), 0.06); d = cut(d, -ell(m, v(0.0, -0.012, 0.83), v(0.175, 0.045, 0.16)), 0.02)
+    d = un(d, m.sub(v(0.345, 0.045, 0.575)).length() - 0.062, 0.05); for i in 0..5 { let k = i.to_f32(); d = cut(d, -cap(m, v(0.115 + 0.010 * k, -0.155, 0.34 - 0.075 * k), v(0.235 - 0.012 * k, -0.135, 0.30 - 0.075 * k), 0.010, 0.007), 0.020) }
+    un(d, cap(m, v(0.0, 0.02, -0.60), v(0.0, 0.03, -0.95), 0.055, 0.022), 0.05) + 0.0025 * fuzz(m, 13.0)
+}
+priv fn ray_body(q: bloodshot.V3) -> f32 { mx(ray_whole(q), ab(q.x) - 0.47) }
+priv fn ray_wing(q: bloodshot.V3) -> f32 { let c = q.x - 0.42; if c >= 0.0 { return ray_whole(q) }; let r = sq(c * c + q.y * q.y); mx(ray_whole(v(0.42, if q.y > 0.0 { r } else { -r }, q.z)) + 0.004, -c - 0.09) }
+priv fn ray_ink(q: bloodshot.V3, n: bloodshot.V3) -> u32 { let m = v(ab(q.x), q.y, q.z); let c = ink(0x16243A, 0.80 * ramp(-0.1, 0.2, n.y)); c = over(c, ink(0xE6E6DA, 0.88 * ramp(0.0, -0.3, n.y))); let sp = sn(m.x * 19.0 + 1.5 * sn(m.z * 6.0)) * sn(m.z * 18.0 + 1.2 * sn(m.x * 7.0)); c = over(c, ink(0xC8DCE0, 0.80 * ramp(0.62, 0.80, sp) * ramp(0.1, 0.4, n.y))); c = over(c, ink(0x7FA0AE, 0.55 * ramp(0.20, 0.0, cap(m, v(0.16, 0.12, 0.42), v(0.62, 0.05, 0.10), 0.05, 0.02)) * ramp(0.2, 0.6, n.y))); over(c, ink(0x40586A, 0.6 * ramp(1.2, 1.5, m.x))) }
+priv fn ray() -> Model { // origin in the middle of the body
+    let m = model("ray"); m.pivot("wingL", 0.42, 0.0, 0.0); m.pivot("wingR", -0.42, 0.0, 0.0); let whole = RayAll { k: 0u32 }
+    let b = grow(.Ray, v(-0.52, -0.26, -1.05), v(0.52, 0.26, 1.10), 0.0190, 4200u64); bloodshot.sdf_recompute_normals(mut b, whole, 0.008); m.dyed("body", "hide_whale", move b, ray_ink)
+    let w = grow(.RayWing, v(0.28, -0.24, -0.85), v(1.62, 0.26, 0.90), 0.0190, 2600u64); let w2 = mirror(w); m.dyed("wingL", "hide_whale", move w, ray_ink); m.dyed("wingR", "hide_whale", move w2, ray_ink)
+    let t = mesh(); tube(mut t, [v(0.0, 0.03, -0.88), v(0.0, 0.03, -1.30), v(0.02, 0.05, -1.80), v(0.0, 0.02, -2.30)], [0.026, 0.017, 0.011, 0.004], 7u64, 4u64); keel(mut t, [pt(-0.62, 0.09), pt(-0.80, 0.21), pt(-0.90, 0.20), pt(-0.88, 0.05), pt(-0.72, 0.05)], 0.0, 0.014, false); m.dyed("body", "hide_whale", move t, |q, n| ink(0x16243A, 0.75))
+    for s in [1.0f32, -1.0f32] { eyeball(mut m, "body", v(s * 0.378, 0.050, 0.590), v(s * 0.92, 0.10, 0.38).unit(), 0.038, 0xC8A050, 0.74, 2u32) }
+    let g = mesh(); for i in 0..15 { let k = i.to_f32() / 14.0; let x = 0.50 + 0.94 * k; let z = if x < 0.62 { -0.50 + 0.9 * (x - 0.36) } else if x < 0.92 { -0.34 + 0.27 * (x - 0.62) } else { -0.26 - 0.20 * (x - 0.92) - 0.20 * (x - 0.92) * (x - 0.92) }; let (o, n) = snap2(v(x, 0.10, z + 0.05)); dots(mut g, o, 0.0125 - 0.004 * k, 1u32); let zz = 0.60 - 1.15 * (x - 0.60) - 0.05 * k; if k > 0.12 && k < 0.95 { let (o2, n2) = snap2(v(x, 0.10, mx(-0.36, zz - 0.10))); dots(mut g, o2, 0.0085, 0u32) } }; let g2 = mirror(g); m.add("wingL", "glow_cyan", move g); m.add("wingR", "glow_cyan", move g2); m
+}
+@derive(Copy)
+pub struct RayAll { pub k: u32 }
+impl bloodshot.SdfField for RayAll { fn dist(f: RayAll, q: bloodshot.V3) -> f32 { ray_whole(q) } }
+/// Straight down onto the ray's back.
+priv fn snap2(a: bloodshot.V3) -> (bloodshot.V3, bloodshot.V3) { let y = a.y; for i in 0..14 { y -= ray_whole(v(a.x, y, a.z)) * 0.8 }; (v(a.x, y, a.z), v(0.0, 1.0, 0.0)) }

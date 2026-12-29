@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bail Out the Sea</title>
+<meta name="description" content="The sea is 1,000 metres deep. You have a bucket. A game about emptying the sea by hand, free in your browser and on Windows, Mac, Linux and Android.">
+<meta name="theme-color" content="#0e3b40">
+<link rel="canonical" href="https://nearbycoder.github.io/bail-out-the-sea/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bail Out the Sea">
+<meta property="og:title" content="Bail Out the Sea">
+<meta property="og:description" content="The sea is 1,000 metres deep. You have a bucket.">
+<meta property="og:url" content="https://nearbycoder.github.io/bail-out-the-sea/">
+<meta property="og:image" content="https://nearbycoder.github.io/bail-out-the-sea/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small person in a yellow raincoat in a rowing boat, with a bucket, beside a weathervane sticking out of the sea.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bevan.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/besley.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/hero.jpg" as="image">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#letter">Skip to the words</a>
+
+<header class="bar" id="bar">
+  <a class="bar-name" href="#top">Bail Out the Sea</a>
+  <span class="bar-at" id="bar-at" aria-hidden="true"></span>
+  <nav aria-label="On this page">
+    <a href="#trailer">Trailer</a>
+    <a href="#verb">How it works</a>
+    <a href="#lab">Graphics lab</a>
+    <a href="#downloads">Downloads</a>
+  </nav>
+  <a class="bar-play" href="play/">Play</a>
+</header>
+
+<canvas id="ruler" aria-hidden="true"></canvas>
+<div id="haze" aria-hidden="true"></div>
+<canvas id="sea" aria-hidden="true"></canvas>
+<svg id="arc" aria-hidden="true"><path/></svg>
+<button id="pail" type="button" aria-describedby="pail-help">
+  <svg viewBox="-60 -30 120 150" aria-hidden="true">
+    <defs>
+      <linearGradient id="tin" x1="0" x2="1"><stop offset="0" stop-color="#5d6b6c"/><stop offset=".18" stop-color="#e9efe9"/><stop offset=".42" stop-color="#a5b1af"/><stop offset=".78" stop-color="#6b7a7b"/><stop offset="1" stop-color="#35474a"/></linearGradient>
+      <linearGradient id="wat" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6fc4b6"/><stop offset="1" stop-color="#11646a"/></linearGradient>
+      <clipPath id="mouth"><ellipse cx="0" cy="30" rx="41" ry="10"/></clipPath>
+    </defs>
+    <path class="handle" d="M-42 28C-40-30 40-30 42 28" fill="none" stroke="#2b3a3c" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M-12-15.500h24" stroke="#8a5a33" stroke-width="9" stroke-linecap="round"/>
+    <path d="M-45 30L-32 108Q0 120 32 108L45 30Z" fill="url(#tin)"/>
+    <path d="M-41 52Q0 66 41 52M-35 92Q0 104 35 92" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.500"/>
+    <path d="M-41 55Q0 69 41 55M-35 95Q0 107 35 95" fill="none" stroke="#1b2c2f" stroke-opacity=".5" stroke-width="2.500"/>
+    <ellipse cx="0" cy="30" rx="45" ry="12.500" fill="#dfe7e1"/><ellipse cx="0" cy="30" rx="41" ry="10" fill="#26383b"/>
+    <g clip-path="url(#mouth)"><g id="fill"><path d="M-70 0Q-35-5 0 0T70 0V60H-70Z" fill="url(#wat)"/></g></g>
+    <circle cx="-43" cy="29" r="5" fill="#b98a3c"/><circle cx="43" cy="29" r="5" fill="#b98a3c"/>
+  </svg>
+  <span class="vh">Throw a pail of sea off the side of the page</span>
+</button>
+<p id="pail-help" class="vh">Drag the pail into the water and fling it past the edge of the page, or press Enter to have it done for you.</p>
+<p id="tally" class="vh" role="status"></p>
+
+<main id="top">
+
+<section class="hero" data-depth="0" aria-labelledby="title">
+  <img class="hero-pic" id="hero-pic" data-chain=".86" data-horizon=".56" src="assets/hero.jpg" width="2560" height="1440" alt="A rowing boat on a wide evening sea beside a gilded weathervane. A colossal chain rises out of the water to the moon." fetchpriority="high">
+  <div class="hero-words">
+    <h1 id="title"><span>Bail Out</span> <span>the Sea</span></h1>
+    <p class="lead">The sea is 1,000 metres deep.<br>You have a bucket.</p>
+    <p class="act"><a class="play" href="play/">Play in your browser</a> <a class="quiet" id="hero-dl" href="#downloads">or download it</a></p>
+    <p class="small">Free. Nothing to install. Nothing to buy.</p>
+  </div>
+  <p class="nudge" id="nudge" aria-hidden="true"><span>Go on, dip the pail in.</span> <span>Then throw it off the side of the page.</span></p>
+</section>
+
+<div class="deep">
+<div class="chain" aria-hidden="true"></div>
+
+<section class="band letterband" id="letter" data-depth="2" aria-label="A letter from the Harbour Board">
+  <article class="paper form">
+    <header><b>The Harbour Board of Lower Pell</b><i>Form 9 (Sea, Removal of)</i></header>
+    <p>The Board notes your application to remove the sea.</p>
+    <p>Please state reason.</p>
+    <p class="answer">It is on top of my house.</p>
+    <p>The Board pays by the bucket. The Board does not supply the bucket.</p>
+    <footer><span class="sig">E. Pell<small>Clerk</small></span><span class="stamp" aria-hidden="true"><b>Noted</b><small>Lower Pell</small></span></footer>
+  </article>
+  <div class="beside">
+    <h2>Everything you want is under it.</h2>
+    <p>There was a city here. All that is left is a weathervane, sticking out of the water next to your boat. So you dip the bucket, throw it over the harbour wall, and the sea is one bucket lower.</p>
+    <p>Do it again and there is a spire. Then chimneys, a tram, a whole street of front doors, and people who would like them back.</p>
+  </div>
+</section>
+
+<section class="band trailer" id="trailer" data-depth="8" aria-labelledby="h-trailer">
+  <h2 id="h-trailer" class="vh">Trailer</h2>
+  <figure class="screen">
+    <video id="film" poster="assets/trailer-poster.jpg" preload="none" playsinline width="1920" height="1080" aria-label="Trailer for Bail Out the Sea"></video>
+    <button class="film-play" id="film-play" type="button" hidden><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M20 13L48 30L20 47Z"/></svg><span>Watch the trailer</span></button>
+  </figure>
+</section>
+
+<section class="act act-1" data-depth="18" aria-labelledby="a1">
+  <img src="assets/act-1.jpg" width="1920" height="1080" loading="lazy" alt="Chimneys and a church spire standing out of a teal sea in low gold light, a rowing boat between them.">
+  <div class="act-words"><p class="metres">0 to 28 m</p><h2 id="a1">Rooftops</h2><p>Gulls have the leases. Someone left a boat in a tree. Tie up to a chimney and carry on.</p></div>
+</section>
+
+<section class="band verb" id="verb" data-depth="24" aria-labelledby="h-verb">
+  <h2 id="h-verb">One thing to do.<br>It is throwing water.</h2>
+  <ol class="moves">
+    <li><video data-loop src="assets/verb-1.mp4" poster="assets/verb-1.jpg" muted loop playsinline preload="none" width="960" height="720" aria-label="A pail dips into the sea and fills"></video><h3>Press</h3><p>The pail goes in and fills. You can feel it get heavy.</p></li>
+    <li><video data-loop src="assets/verb-2.mp4" poster="assets/verb-2.jpg" muted loop playsinline preload="none" width="960" height="720" aria-label="The full pail lifts and a dotted arc shows where the water will land"></video><h3>Drag</h3><p>Up it comes, slopping about. The dotted line is where it will land.</p></li>
+    <li><video data-loop src="assets/verb-3.mp4" poster="assets/verb-3.jpg" muted loop playsinline preload="none" width="960" height="720" aria-label="The water flies and lands in the copper funnel"></video><h3>Let go</h3><p>Dead centre rings a bell. A miss runs home over the deck, and still counts for something.</p></li>
+  </ol>
+  <p class="wide">Hold still and she repeats your last good throw for as long as you like. Clicking fast has never moved a sea.</p>
+</section>
+
+<section class="act act-2" data-depth="28" aria-labelledby="a2">
+  <img src="assets/act-2.jpg" width="1920" height="1080" loading="lazy" alt="A drained street of wet cobbles with a red and cream tram, washing lines and shopfronts in clean morning light.">
+  <div class="act-words"><p class="metres">28 to 48 m</p><h2 id="a2">Streets</h2><p>The tram is running a little late. Mr Pell of the Harbour Board used to live at number 14, and asks if you would mind his kettle.</p></div>
+</section>
+
+<section class="band where" data-depth="38" aria-labelledby="h-where">
+  <h2 id="h-where">It has to go somewhere.</h2>
+  <div class="mouths">
+    <div><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M14 14H106L74 52V86H46V52Z" fill="#c07a45"/><path d="M14 14H106L99 23H21Z" fill="#e3a470"/><path d="M46 52H74V60H46Z" fill="#8f5530"/><path d="M36 86H84V93H36Z" fill="#7a4526"/></svg><h3>The Board</h3><p>A copper funnel, over the wall. The Board pays coin by the bucket, and more the deeper you are.</p></div>
+    <div><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M20 44H100L90 90H30Z" fill="#2e7d5b"/><path d="M20 44H100L98 53H22Z" fill="#62b48a"/><path d="M40 44C34 22 48 12 52 6C58 18 54 34 50 44M66 44C64 28 76 18 88 14C88 28 80 38 74 44" fill="#7fae3c"/><path d="M36 62H84M34 74H86" stroke="#1d5a40" stroke-width="2.500"/></svg><h3>The Gardens</h3><p>Water the drained town and it goes green. People move back in, and they bring buckets of their own.</p></div>
+    <div><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M26 46Q60 30 94 46Q100 88 60 90Q20 88 26 46Z" fill="#26383b"/><path d="M92 54L112 40L108 60Z" fill="#26383b"/><path d="M30 45Q60 33 90 45" fill="none" stroke="#7f9596" stroke-width="3"/><path d="M46 28C38 20 52 16 46 6M62 26C54 18 68 14 62 4M78 28C70 20 84 16 78 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/></svg><h3>The Sky</h3><p>A very large kettle. Steam makes cloud, cloud makes wind, and wind turns every machine you own.</p></div>
+  </div>
+  <p class="wide">Your own throws go where you throw them. Everything else follows three brass levers, and you can change your mind as often as you like.</p>
+</section>
+
+<section class="act act-3" data-depth="48" aria-labelledby="a3">
+  <img src="assets/act-3.jpg" width="1920" height="1080" loading="lazy" alt="A forest of kelp hanging in green light above a rippled sea bed, boats lying over on their sides.">
+  <div class="act-words"><p class="metres">48 to 140 m</p><h2 id="a3">Harbour floor</h2><p>Boats lie down where they are. The kelp stands up on its own for a bit, then thinks better of it. There are seals, and they have opinions.</p></div>
+</section>
+
+<section class="band kit" data-depth="100" aria-labelledby="h-kit">
+  <h2 id="h-kit">You will need a bigger bucket.</h2>
+  <ol class="pails" id="pails" tabindex="0" aria-label="The eight vessels, smallest first">
+    <li style="--s:.30"><img src="assets/pails/pail-1.png" width="600" height="600" loading="lazy" alt=""><b>Tin pail</b></li>
+    <li style="--s:.38"><img src="assets/pails/pail-2.png" width="600" height="600" loading="lazy" alt=""><b>Coal scuttle</b></li>
+    <li style="--s:.46"><img src="assets/pails/pail-3.png" width="600" height="600" loading="lazy" alt=""><b>Milk churn</b></li>
+    <li style="--s:.56"><img src="assets/pails/pail-4.png" width="600" height="600" loading="lazy" alt=""><b>Tin bath</b></li>
+    <li style="--s:.64"><img src="assets/pails/pail-5.png" width="600" height="600" loading="lazy" alt=""><b>Half a beer barrel</b></li>
+    <li style="--s:.74"><img src="assets/pails/pail-6.png" width="600" height="600" loading="lazy" alt=""><b>Church bell</b></li>
+    <li style="--s:.88"><img src="assets/pails/pail-7.png" width="600" height="600" loading="lazy" alt=""><b>Rowing boat</b></li>
+    <li style="--s:1"><img src="assets/pails/pail-8.png" width="600" height="600" loading="lazy" alt=""><b>Swimming pool</b></li>
+  </ol>
+  <div class="cols">
+    <p>The chandler sells tools from a barge. Each one hangs on a peg, and each one changes what a throw does.</p>
+    <p>Machines come along to help: hand pumps, a siphon, windmill screws, a beam engine called the Duchess, and in time a whale.</p>
+    <p>When the moon has had enough she brings the tide back in. You keep everyone and everything with a name, and the next go down is much, much faster.</p>
+  </div>
+</section>
+
+<section class="act act-4" data-depth="140" aria-labelledby="a4">
+  <img src="assets/act-4.jpg" width="1920" height="1080" loading="lazy" alt="The hull of a great rusted liner in blue dusk with lamps lit along it and mist between the wrecks.">
+  <div class="act-words"><p class="metres">140 to 400 m</p><h2 id="a4">The fleet</h2><p>Three hundred years of ships, in heaps. The Admiral Gladys has been down here the longest. Her engine is still warm, which nobody at the Board will discuss.</p></div>
+</section>
+
+<section class="band lab" id="lab" data-depth="280" aria-labelledby="h-lab">
+  <div class="lab-head"><h2 id="h-lab">Switch the sea off, one part at a time.</h2><p>The settings have a graphics lab with twelve switches. These are pictures from it: same place, same moment, one thing on or off.</p></div>
+  <div class="lab-tabs" id="lab-tabs" role="tablist" aria-label="Techniques"></div>
+  <figure class="compare" id="compare" role="tabpanel" aria-labelledby="lab-0">
+    <img class="off" id="lab-off" src="assets/lab/01-off.jpg" width="1600" height="900" loading="lazy" alt="">
+    <img class="on" id="lab-on" src="assets/lab/01-on.jpg" width="1600" height="900" loading="lazy" alt="">
+    <span class="tag tag-on" aria-hidden="true">On</span><span class="tag tag-off" aria-hidden="true">Off</span>
+    <span class="seam" aria-hidden="true"></span>
+    <input id="lab-range" type="range" min="0" max="100" value="55" aria-label="How much of the picture has it switched on">
+  </figure>
+  <p class="lab-say" id="lab-say" aria-live="polite"></p>
+</section>
+
+<section class="act act-5" data-depth="400" aria-labelledby="a5">
+  <img src="assets/act-5.jpg" width="1920" height="1080" loading="lazy" alt="A black trench lit by one lamp, with glowing jellyfish and beds of small lights.">
+  <div class="act-words"><p class="metres">400 m and down</p><h2 id="a5">The trench</h2><p>Mind the last step. It is dark, and most of what lives here brings its own light.</p><p>We would rather not say what is at the bottom.</p></div>
+</section>
+
+<section class="band down" id="downloads" data-depth="700" aria-labelledby="h-down">
+  <div class="paper ledger">
+    <header><h2 id="h-down">Take it home</h2><p id="dl-line">The browser version is the whole game. These are the same thing with better plumbing.</p></header>
+    <ul id="dl-list" class="dl"><li class="dl-wait">The downloads are on the <a href="https://github.com/nearbycoder/bail-out-the-sea/releases">releases page</a>.</li></ul>
+    <p class="small" id="dl-sum"></p>
+    <div class="notes">
+      <h3>None of these is signed with a paid certificate, so your computer will ask</h3>
+      <details><summary>Windows</summary><p>Unzip it first. If a blue box says Windows protected your PC, choose More info, then Run anyway.</p></details>
+      <details><summary>Mac</summary><p>For Apple silicon, M1 or newer. Unzip it and open it once; macOS will refuse. Then go to System Settings, Privacy &amp; Security, scroll down and choose Open Anyway.</p></details>
+      <details><summary>Linux</summary><p>Unzip it and run the file ending in .x86_64. If it will not start, mark it as executable: <code>chmod +x</code> and the file name.</p></details>
+      <details><summary>Android</summary><p>Open the .apk and let your browser or file manager install unknown apps when it asks. It needs a 64-bit phone or tablet.</p></details>
+    </div>
+    <p class="dl-play"><a class="play" href="play/">Play in your browser</a></p>
+  </div>
+</section>
+
+<section class="band credits" id="credits" data-depth="860" aria-labelledby="h-cred">
+  <h2 id="h-cred">Who to blame</h2>
+  <dl>
+    <div><dt>A game by</dt><dd><a href="https://github.com/nearbycoder">nearbycoder</a></dd></div>
+    <div><dt>Code, models and sound</dt><dd>Made with Claude, and with <a href="https://github.com/anomalyco/bloodshot">bloodshot</a>, which draws in code</dd></div>
+    <div><dt>Engine</dt><dd>Unity 7</dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/nearbycoder/bail-out-the-sea">On GitHub</a>, MIT licence, with the <a href="https://github.com/nearbycoder/bail-out-the-sea/blob/main/CREDITS.md">full credits</a></dd></div>
+    <div><dt>Privacy</dt><dd>No accounts, cookies, trackers or ads. Your save stays on your own device.</dd></div>
+    <div><dt>Seven more like it</dt><dd><a href="https://nearbycoder.github.io/numbers-go-up/">All eight games</a>, made the same morning</dd></div>
+  </dl>
+</section>
+
+<footer class="bottom" data-depth="985" id="bottom">
+  <div class="plug">
+    <svg viewBox="0 0 640 300" aria-hidden="true">
+      <defs><radialGradient id="rub" cx=".5" cy=".2" r=".8"><stop offset="0" stop-color="#3a4650"/><stop offset="1" stop-color="#0b1016"/></radialGradient><linearGradient id="brs" x1="0" x2="1"><stop offset="0" stop-color="#5a3c17"/><stop offset=".3" stop-color="#f0c877"/><stop offset=".55" stop-color="#a8762f"/><stop offset="1" stop-color="#4a3012"/></linearGradient></defs>
+      <ellipse cx="320" cy="232" rx="300" ry="52" fill="#02060b"/><path d="M60 160V214Q320 292 580 214V160Z" fill="url(#rub)"/><path d="M44 146V166Q320 240 596 166V146Z" fill="url(#brs)"/><ellipse cx="320" cy="146" rx="276" ry="50" fill="#171f27"/><ellipse cx="320" cy="143" rx="250" ry="42" fill="url(#rub)"/><ellipse cx="320" cy="140" rx="70" ry="13" fill="url(#brs)"/>
+      <path d="M286 138V96A34 40 0 0 1 354 96V138" fill="none" stroke="url(#brs)" stroke-width="17" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <p class="fathom">1,000 m</p>
+  <p class="bottom-say">There is a plug. There is also a chain.</p>
+  <button class="heave" id="heave" type="button">Let the sea back in</button>
+</footer>
+</div>
+</main>
+<script src="sea.js" defer></script>
+<script src="main.js" defer></script>
+</body>
+</html>
