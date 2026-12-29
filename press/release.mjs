@@ -15,6 +15,9 @@ for (const [id, end] of Object.entries(END)) {
   Object.assign(dl.files.find(x => x.id === id), { bytes, url }); game.downloads[id] = { url, bytes: bytes || null }; console.log(`${id.padEnd(8)} ${bytes ? (bytes / 1e6).toFixed(1).padStart(7) + ' MB' : ' missing'}  ${n}`);
 }
 if (wrong.length) { console.error(wrong.join('\n') + '\nnothing written'); process.exit(1); }
+// The same links stand in the page itself, for readers without JavaScript and for robots.
+{ const f = R + '/site/index.html', mb = b => Math.round(b / 1e6) + ' MB', between = (s, a, t) => s.replace(new RegExp(`<!--${a}-->[^]*?<!--/${a}-->`), () => `<!--${a}-->${t}<!--/${a}-->`), rows = dl.files.filter(x => x.bytes).map(x => `<li><a class="row" href="${x.url}"><b>${x.name}</b><span class="size">${mb(x.bytes)}</span><span class="get">Download</span><span class="need">${x.needs}</span></a></li>`).join('');
+  fs.writeFileSync(f, between(between(fs.readFileSync(f, 'utf8'), 'dl', rows), 'sum', `Version ${v}. <a href="${dl.sums}">SHA-256 checksums</a> <a href="${base}">All versions</a>`)); if (fs.existsSync(D + '/pages/index.html')) fs.copyFileSync(f, D + '/pages/index.html'); }
 W(site + '/downloads.json', dl); W(R + '/press/game.json', game); const m = flags(); const P = D + '/pages/assets';
 if (fs.existsSync(P)) { for (const f of ['downloads.json', 'media.json']) fs.copyFileSync(`${site}/${f}`, `${P}/${f}`); console.log('dist/pages updated'); } else console.log('no dist/pages: tools/release.sh makes it when the browser build exists');
 if (!m.trailer) missing.push('site/assets/trailer.mp4 (trailer/make.sh)'); for (const f of [game.media.logo, game.media.card, game.media.loop, ...game.media.shots]) if (!fs.existsSync(`${R}/press/${f}`)) missing.push('press/' + f);

@@ -54,6 +54,6 @@
     });
     const hit = list.find(f => f.id === mine); if (hit) { const h = $('hero-dl'); h.textContent = `or download it for ${hit.name}`; }
     if (mine === 'ios') $('dl-line').textContent = 'On an iPhone or iPad, play it in the browser: that is the whole game. The rest are for other machines.';
-    const s = $('dl-sum'); s.textContent = `Version ${d.version}. `; if (d.sums) { const a = el('a', '', 'SHA-256 checksums'); a.href = d.sums; s.append(a); }
+    const s = $('dl-sum'); s.textContent = `Version ${d.version}. `; if (d.sums) { const a = el('a', '', 'SHA-256 checksums'); a.href = d.sums; const all = el('a', '', 'All versions'); all.href = 'https://github.com/nearbycoder/bail-out-the-sea/releases'; s.append(a, ' ', all); }
   }).catch(() => { });
 })();
