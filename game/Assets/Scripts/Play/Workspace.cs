@@ -18,7 +18,7 @@ namespace Bail
         static readonly Vector3[] berths = { new(9.6f, -1, -60), new(10.4f, -2, -110), new(9.4f, -3.2f, -105), new(8.2f, -4.4f, -100), new(7, -5, -90) }; Vector3 berth = berths[1];
         void Berth() { berth = berths[4]; float low = -Map.Stations[Station].To + .4f; for (int i = Station == 0 ? 0 : 1; i < 4; i++) { bool ok = true; var q = Quaternion.Euler(0, berths[i].z, 0); for (int k = 0; k < 6 && ok; k++) { var l = new Vector3(berths[i].x, 0, berths[i].y) + q * new Vector3((k % 3 - 1) * 2.7f, 0, k < 3 ? -1.3f : 1.3f); var p = new Vector3(toPos.x, 0, toPos.z) + Quaternion.Euler(0, toYaw, 0) * l; p.y = low; if (g.World.Blocked(p, 1)) ok = false; } if (ok || i == 0) { berth = berths[i]; return; } } }
         readonly Transform[] mouth = new Transform[3]; readonly float[] arrive = new float[3], swirl = new float[3], punch = new float[3], stop = new float[3], spin = new float[3]; readonly Transform[] eddy = new Transform[3]; readonly Material[] eddyMat = new Material[3]; readonly Transform[] old = new Transform[14]; Transform oldTree, boom, bargeIn, raftIn, boatIn; Rope boomRope;
-        static readonly int tint = Shader.PropertyToID("_Tint"); Game g; float glide, raftUp, bargeUp, t, settle; Vector3 fromPos, toPos; float fromYaw, toYaw; float tiltX, tiltZ, velX, velZ, sink, sinkV; bool instantNext;
+        static readonly int tint = Shader.PropertyToID("_Tint"); Game g; float glide, raftUp, bargeUp, t, settle; Vector3 fromPos, toPos; float fromYaw, toYaw; float tiltX, tiltZ, velX, velZ, sink, sinkV; bool instantNext, curtain, drawn; const float Cut = .36f;
 
         public void Begin(Game game)
         {
@@ -53,14 +53,20 @@ namespace Bail
 
         public void Goto(int station, bool instant)
         {
-            station = Mathf.Clamp(station, 0, 13); Station = station; var s = Map.Stations[station]; fromPos = Root.position; fromYaw = Root.eulerAngles.y; toPos = station == 0 && !HasRaft ? wallBoat : new Vector3(s.XZ.x, 0, s.XZ.y); toYaw = s.Yaw; Berth(); glide = instant ? 1 : 0; Moving = !instant;
+            station = Mathf.Clamp(station, 0, 13); Station = station; var s = Map.Stations[station]; fromPos = Root.position; fromYaw = Root.eulerAngles.y; toPos = station == 0 && !HasRaft ? wallBoat : new Vector3(s.XZ.x, 0, s.XZ.y); toYaw = s.Yaw; Berth(); glide = instant ? 1 : 0; Moving = !instant; curtain = Moving && (toPos - fromPos).sqrMagnitude > 900; drawn = false; if (curtain) g.Ui.Fade(1, .42f);
             if (instant) { Root.position = new Vector3(toPos.x, Root.position.y, toPos.z); Root.rotation = Quaternion.Euler(0, toYaw, 0); g.World.Visit(station); Old(); } else { g.World.Visit(station); Bus.Sfx?.Invoke("creak", Boat.position); }
         }
         public void Tick(float dt)
         {
             t += dt; var s = g.Sim.S; bool busy = g.Tide.Running || g.Ending.Running || g.Walk.On_;
             if (!Moving && !busy) { bool want = WantRaft(); if (!instantNext && (want != HasRaft || s.Station != Station)) { leaving += dt; } else leaving = 0; if (leaving > 0 && g.Hand.Afloat && leaving < 4) { } else if (want != HasRaft) { HasRaft = want; if (!want) { raftUp = 0; for (int i = 0; i < 3; i++) arrive[i] = 0; } Goto(s.Station, instantNext); } else if (s.Station != Station) Goto(s.Station, instantNext); if (Moving) leaving = 0; instantNext = false; } else leaving = 0;
-            if (Moving) { float k = g.Ctl.Any && glide > .06f ? 40 : 1; fast = Mathf.Max(fast, k); glide = Mathf.Min(1, glide + dt / 2.5f * Mathf.Min(fast, 5)); float e = glide * glide * glide * (glide * (glide * 6 - 15) + 10); Root.position = Vector3.Lerp(fromPos, toPos, e) + Vector3.up * Root.position.y; Root.rotation = Quaternion.Euler(0, Mathf.LerpAngle(fromYaw, toYaw, e), 0); if (glide >= 1) { Moving = false; fast = 1; Old(); } }
+            if (Moving && curtain)      // the way there leads straight through houses and cliffs: a dip into deep water hides it, and nothing is seen to pass through a wall
+            {
+                glide = Mathf.Min(1, glide + dt / 1.5f); bool there = glide >= Cut; float q = there ? 1 - (glide - Cut) / (1 - Cut) : glide / Cut; var way = (toPos - fromPos).normalized; way.y = 0;
+                Root.position = (there ? toPos - way * (q * q * q * 2.2f) : fromPos + way * (q * q * 1.6f)) + Vector3.up * Root.position.y; Root.rotation = Quaternion.Euler(0, there ? toYaw : fromYaw, 0);
+                if (there && !drawn) { drawn = true; g.Ui.Fade(0, .7f); } if (glide >= 1) { Moving = false; fast = 1; Old(); }
+            }
+            else if (Moving) { float k = g.Ctl.Any && glide > .06f ? 40 : 1; fast = Mathf.Max(fast, k); glide = Mathf.Min(1, glide + dt / 2.5f * Mathf.Min(fast, 5)); float e = glide * glide * glide * (glide * (glide * 6 - 15) + 10); Root.position = Vector3.Lerp(fromPos, toPos, e) + Vector3.up * Root.position.y; Root.rotation = Quaternion.Euler(0, Mathf.LerpAngle(fromYaw, toYaw, e), 0); if (glide >= 1) { Moving = false; fast = 1; Old(); } }
             Place(dt);
         }
         float fast = 1;
@@ -75,7 +81,7 @@ namespace Bail
             raftUp = Mathf.MoveTowards(raftUp, HasRaft && (!Moving || glide > .45f || raftUp > 0) ? 1 : 0, dt / 2.2f); Raft.gameObject.SetActive(raftUp > 0); float slide = (1 - Ease(raftUp)); var rc = new Vector3(.25f, 0, 13.1f); Raft.localPosition = new Vector3(rc.x - slide * 26, Bob(Root.TransformPoint(rc)) * .55f - .05f, rc.z + slide * 6); Raft.localRotation = Quaternion.Euler(Mathf.Sin(t * .53f) * .7f, 42.4f, Mathf.Sin(t * .41f + 1) * .9f);
             for (int i = 0; i < 3; i++) Arrive(i, dt);
             // barge
-            Vector3 bp = HasRaft ? new Vector3(berth.x, 0, berth.y) : Root.InverseTransformVector(wallBarge - wallBoat); float by = HasRaft ? berth.z : 262 - Root.eulerAngles.y; bargeAt = dt <= 0 || (Moving && glide > .5f) ? bp : Vector3.Lerp(bargeAt, bp, 1 - Mathf.Exp(-dt * 3)); bargeYaw = dt <= 0 ? by : Mathf.LerpAngle(bargeYaw, by, 1 - Mathf.Exp(-dt * 3)); var bw = Root.TransformPoint(bargeAt); Barge.localPosition = bargeAt + Vector3.up * (Bob(bw) * .5f); Barge.localRotation = Quaternion.Euler(Mathf.Sin(t * .47f) * .5f, bargeYaw, Mathf.Sin(t * .6f + 2) * .6f);
+            Vector3 bp = HasRaft ? new Vector3(berth.x, 0, berth.y) : Root.InverseTransformVector(wallBarge - wallBoat); float by = HasRaft ? berth.z : 262 - Root.eulerAngles.y; bargeAt = dt <= 0 || (Moving && glide > (curtain ? Cut - .01f : .5f)) ? bp : Vector3.Lerp(bargeAt, bp, 1 - Mathf.Exp(-dt * 3)); bargeYaw = dt <= 0 ? by : Mathf.LerpAngle(bargeYaw, by, 1 - Mathf.Exp(-dt * 3)); var bw = Root.TransformPoint(bargeAt); Barge.localPosition = bargeAt + Vector3.up * (Bob(bw) * .5f); Barge.localRotation = Quaternion.Euler(Mathf.Sin(t * .47f) * .5f, bargeYaw, Mathf.Sin(t * .6f + 2) * .6f);
             for (int i = 0; i < 14; i++) if (old[i]) { var st = Map.Stations[i]; float gy = Map.Ground(st.XZ.x, st.XZ.y) + (i == 1 ? 4.4f : .1f), wy = y + W(new Vector3(st.XZ.x, 0, st.XZ.y)); bool dry = gy > wy; old[i].position = new Vector3(st.XZ.x, Mathf.Max(gy, wy), st.XZ.y); old[i].rotation = Quaternion.Slerp(old[i].rotation, Quaternion.Euler(dry ? 5 : 0, st.Yaw + 14, dry ? (i == 1 ? 16 : -13) : Mathf.Sin(t) * 2), dt <= 0 ? 1 : dt); }
             Hero_.Tick(g, dt);
         }

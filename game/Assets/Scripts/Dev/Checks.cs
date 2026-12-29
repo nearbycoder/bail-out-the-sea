@@ -25,10 +25,16 @@ namespace Bail
         {
             yield return new WaitForEndOfFrame(); yield return null; if (rest == null) Say($"first picture {Time.realtimeSinceStartup:0.00} s after the start"); float t = Time.realtimeSinceStartup; while (G.World.Ready < 1 && Time.realtimeSinceStartup - t < 20) yield return null; if (rest == null) Say($"world ready {Time.realtimeSinceStartup:0.00} s after the start, tier {QualitySettings.GetQualityLevel()}");
         }
+        Coroutine rolling; IEnumerator Roll(int where) { while (true) { if (!G.Hand.Busy) G.Hand.AutoThrow(where < 0 ? Best() : (Bail.Rules.Dest)where); yield return null; } }
+        /// <summary>dolly from at from2 at2 fov seconds: a straight, even move of the camera from one view to another.</summary>
+        IEnumerator Dolly(string[] a) { Vector3 p = V(a[1]), q = V(a[2]), p2 = V(a[3]), q2 = V(a[4]); float fov = F(a[5]), secs = F(a[6]); G.Cam.Set(CameraRig.Shot.Script); for (float t = 0; t <= secs; t += Time.deltaTime) { float k = t / secs; G.Cam.Look(Vector3.Lerp(p, p2, k), Vector3.Lerp(q, q2, k), fov, 0); yield return null; } }
+        IEnumerator Sink(float to, float secs) { var S = G.Sim.S; double from = S.Level; for (float t = 0; t <= secs; t += Time.deltaTime) { S.Level = from + (to - from) * (t / secs); S.Best = System.Math.Max(S.Best, S.Level); S.EverBest = System.Math.Max(S.EverBest, S.Level); G.Env.SetWater(-(float)S.Level); yield return null; } }
         IEnumerator Extra(string[] a, string x, string y)
         {
             switch (a[0])
             {
+                // for the film, all three run on while the next commands (film) go ahead: she keeps throwing; the camera travels; the sea falls
+                case "roll": return Now(() => rolling = StartCoroutine(Roll(x == "" ? -1 : int.Parse(x)))); case "dolly": return Now(() => StartCoroutine(Dolly(a))); case "sink": return Now(() => StartCoroutine(Sink(F(x), F(y))));
                 case "seen": return Now(Seen);   // what stands in front of the lens
                 case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
                 case "restart": return Again(false); case "wipe": return Again(true);
