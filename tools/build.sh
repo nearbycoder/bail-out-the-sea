@@ -9,11 +9,15 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; T="$ROOT/tools"; if [ -z "${PROJ:-}" ]; then for d in "$ROOT/unity" "$ROOT/game" "$ROOT"; do [ -f "$d/ProjectSettings/ProjectVersion.txt" ] && { PROJ="$d"; break; }; done; fi; export KIT_OUT="${KIT_OUT:-$ROOT/build/out}"
 Q=(); HERE=0; SET=1; W=""; ARGS=("$@"); for a in "$@"; do case "$a" in --quick|-quick) Q=(-quick);; --here) HERE=1;; --no-setup) SET=0;; -*) echo "unknown option $a"; exit 2;; *) W="$a";; esac; done
 [ -n "$W" ] || { sed -n 2,9p "$0"; exit 2; }; mkdir -p "$KIT_OUT" "$ROOT/build/logs" "$ROOT/build/twin"
+music() {       # the browser fetches the music piece by piece: mp3 beside the game instead of clips inside the first download
+  local m="$1/Assets/Resources/Audio/Music" o="$1/Assets/StreamingAssets/Music" c="$ROOT/build/webmusic" f n; [ -d "$m" ] || return 0; mkdir -p "$o" "$c"
+  for f in "$m"/*.ogg; do n=$(basename "$f" .ogg); [ "$c/$n.mp3" -nt "$f" ] || nice -n 19 ffmpeg -v error -y -i "$f" -c:a libmp3lame -b:a 88k -ar 44100 "$c/$n.mp3" </dev/null; cp "$c/$n.mp3" "$o/"; rm -f "$f" "$f.meta"; done; echo "music: $(ls "$o"/*.mp3 | wc -l) files beside the game, $(du -sh "$o" | cut -f1)"
+}
 twin() {        # a copy of the project for one group of targets, brought up to date
   [ $HERE = 1 ] && { echo "$PROJ"; return; }; local d="$ROOT/build/twin/$1"
   if [ ! -d "$d/Library" ]; then mkdir -p "$d"; [ -d "$PROJ/Library" ] && { rm -rf "$d/Library.new"; cp -a --reflink=auto "$PROJ/Library" "$d/Library.new" 2>/dev/null; rm -rf "$d"/Library.new/{MSBuild,Bee,ArtifactDB-lock,SourceAssetDB-lock}; mv "$d/Library.new" "$d/Library"; }; fi
   for i in $(seq 1 40); do "$T/check.sh" >/dev/null 2>&1 && break; sleep 8; done   # never copy a half-written edit
-  rsync -a --delete --exclude /Library --exclude /Temp --exclude /Logs --exclude /UserSettings --exclude /obj --exclude /build --exclude /.git --exclude '*.csproj' --exclude '*.slnx' --exclude /NuGet.config --exclude /global.json "$PROJ/" "$d/" >&2; echo "$d"
+  rsync -a --delete --exclude /Library --exclude /Temp --exclude /Logs --exclude /UserSettings --exclude /obj --exclude /build --exclude /.git --exclude '*.csproj' --exclude '*.slnx' --exclude /NuGet.config --exclude /global.json "$PROJ/" "$d/" >&2; [ "$1" != web ] || music "$d" >&2; echo "$d"
 }
 go() {          # group, method, build target, more arguments
   local p c; exec 8>"$ROOT/build/twin/.$1.lock"; flock 8; p="$(twin "$1")"

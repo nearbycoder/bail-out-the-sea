@@ -18,3 +18,4 @@ node_modules/
 game/NuGet.config
 game/global.json
 .claude/
+/dist/

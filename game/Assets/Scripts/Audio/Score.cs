@@ -13,7 +13,19 @@ namespace Bail
         sealed class Piece
         {
             public string Name; public float Bar; public double Length; public readonly List<AudioClip> Clips = new(); public readonly List<AudioSource> Srcs = new(); public readonly List<float> Now = new();
-            public double Next; public int Pass = -1; public float Fade; public bool Going, Leaving, Ready, Once; public float Age; public ResourceRequest[] Asked;
+            public double Next; public int Pass = -1; public float Fade; public bool Going, Leaving, Ready, Once; public float Age; public Ask[] Asked;
+        }
+        /// <summary>One stem on its way. In the browser the music is not part of the first download: tools/build.sh puts it beside the game as files, and a piece is fetched when it is wanted. No connection: no music, nothing else happens.</summary>
+        sealed class Ask
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            public const bool Web = true; UnityEngine.Networking.UnityWebRequest w; AudioClip clip;
+            public Ask(string file) { w = UnityEngine.Networking.UnityWebRequestMultimedia.GetAudioClip(Application.streamingAssetsPath + "/Music/" + file + ".mp3", AudioType.MPEG); w.SendWebRequest(); }
+            public bool Done => w == null || w.isDone;
+            public AudioClip Clip() { if (w == null) return clip; if (w.result == UnityEngine.Networking.UnityWebRequest.Result.Success) clip = UnityEngine.Networking.DownloadHandlerAudioClip.GetContent(w); w.Dispose(); w = null; return clip; }
+#else
+            public const bool Web = false; readonly ResourceRequest r; public Ask(string file) => r = Resources.LoadAsync<AudioClip>("Audio/Music/" + file); public bool Done => r.isDone; public AudioClip Clip() => r.asset as AudioClip;
+#endif
         }
         [System.Serializable] sealed class Sheet { public Entry[] pieces; }
         [System.Serializable] sealed class Entry { public string name; public double seconds; public int stems; public bool once; }
@@ -42,10 +54,10 @@ namespace Bail
         }
         void Start(string name)
         {
-            if (!sheet.TryGetValue(name, out var e)) return; var p = new Piece { Name = name, Length = e.seconds, Once = e.once, Asked = new ResourceRequest[e.stems] };
+            if (!sheet.TryGetValue(name, out var e)) return; var p = new Piece { Name = name, Length = e.seconds, Once = e.once, Asked = new Ask[e.stems] };
             for (int i = 0; i < e.stems; i++)
             {
-                p.Asked[i] = Resources.LoadAsync<AudioClip>("Audio/Music/" + name + "_" + "abc"[i]); p.Now.Add(i == 0 ? 1 : 0);
+                p.Asked[i] = new Ask(name + "_" + "abc"[i]); p.Now.Add(i == 0 ? 1 : 0);
                 for (int k = 0; k < 2; k++) { var o = new GameObject(name + i); o.transform.SetParent(root, false); var s = o.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 0; s.priority = 0; s.volume = 0; s.ignoreListenerPause = false; p.Srcs.Add(s); }
             }
             live.Add(p);
@@ -55,7 +67,7 @@ namespace Bail
             if (p.Ready) return true;
             for (int i = 0; i < p.Asked.Length; i++)
             {
-                if (!p.Asked[i].isDone) return false; if (p.Clips.Count <= i) { var c = p.Asked[i].asset as AudioClip; p.Clips.Add(c); if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData(); }
+                if (!p.Asked[i].Done) return false; if (p.Clips.Count <= i) { var c = p.Asked[i].Clip(); p.Clips.Add(c); if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData(); }
             }
             foreach (var c in p.Clips) if (c && c.loadState == AudioDataLoadState.Loading) return false;
             for (int i = 0; i < p.Clips.Count; i++) { p.Srcs[i * 2].clip = p.Clips[i]; p.Srcs[i * 2 + 1].clip = p.Clips[i]; }
@@ -97,7 +109,7 @@ namespace Bail
         void Drop(Piece p)
         {
             foreach (var s in p.Srcs) if (s) { s.Stop(); s.clip = null; Object.Destroy(s.gameObject); }
-            foreach (var c in p.Clips) if (c && !Shared(p, c)) { c.UnloadAudioData(); }
+            foreach (var c in p.Clips) if (c && !Shared(p, c)) { if (Ask.Web) Object.Destroy(c); else c.UnloadAudioData(); }
         }
         bool Shared(Piece p, AudioClip c) { foreach (var o in live) if (o != p && o.Clips.Contains(c)) return true; return false; }
         /// <summary>For tests: what is playing.</summary>
