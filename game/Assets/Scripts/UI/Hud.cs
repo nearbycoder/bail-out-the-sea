@@ -138,7 +138,7 @@ namespace Bail
                 case Ev.SkyFull: Hint("The sky is full. It would like to be a squall.", 5); break;
                 case Ev.WhaleReady: Caption("[ the whale is back, and willing ]"); break;
                 case Ev.Bought: if (page is BargePage) page.Fresh(e.Id); break;
-                case Ev.HeaveReady: Hint("Hold, and let go when the moon pulls.", 7); break;
+                case Ev.HeaveReady: Hint("Hold to pull. Let go when the two rings meet.", 7); break;
                 case Ev.Milestone: if (!string.IsNullOrEmpty(e.Id) && e.Id.Contains(' ')) Hint(e.Id, 4); break;
             }
         }
