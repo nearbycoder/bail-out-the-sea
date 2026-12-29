@@ -11,7 +11,7 @@ namespace Bail
     /// </summary>
     public static class Detail
     {
-        public const int Levels = 4; static readonly float[] box = { 0, .03f, .09f, .27f };
+        public const int Levels = 5; static readonly float[] box = { 0, .03f, .09f, .27f, .7f };
         /// <summary>How many pixels a coarser version may be wrong. Set by the quality tier.</summary>
         public static float Pixels = 1.2f;
 
@@ -30,7 +30,7 @@ namespace Bail
                 for (int i = 0; i < nv; i++) { int f = cell[i] = Find(Code(v[i], lo, q) & Where, i, Where); if (f == i || far[i] > far[best[f]]) best[f] = i; }        // the outermost point of a box is its place: edges stay shut and the outline stays put
                 Array.Clear(table, 0, size); for (int i = 0; i < nv; i++) { int f = next[i] = Find(Code(v[i], lo, q), i, -1); if (f == i) { rep[i] = i; continue; } var o = v[best[cell[i]]].P; if ((v[i].P - o).sqrMagnitude < (v[rep[f]].P - o).sqrMagnitude) rep[f] = i; }     // of every kind of stuff in it, the point nearest to that place
                 var y = new int[x.Length]; int n = 0; for (int i = 0; i + 2 < x.Length; i += 3) { int a = x[i], b = x[i + 1], c = x[i + 2]; if (cell[a] == cell[b] || cell[b] == cell[c] || cell[a] == cell[c]) continue; y[n++] = rep[next[a]]; y[n++] = rep[next[b]]; y[n++] = rep[next[c]]; }
-                if (n > last * .8f) continue; Array.Resize(ref y, n); made[k] = y; last = Mathf.Max(3, n); if (n < 60) break;
+                if (n > last * .9f) continue; Array.Resize(ref y, n); made[k] = y; last = Mathf.Max(3, n); if (n < 60) break;
             }
             return made;
         }

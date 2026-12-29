@@ -22,7 +22,7 @@ namespace Bail
         void Use(int tier)
         {
             tier = Mathf.Clamp(tier, 0, 3); if (tier != Tier) { Tier = tier; int vs = QualitySettings.vSyncCount; if (QualitySettings.count > tier && QualitySettings.GetQualityLevel() != tier) { QualitySettings.SetQualityLevel(tier, true); QualitySettings.vSyncCount = vs; } Lab.Again(); }
-            Detail.Pixels = Tier switch { 0 => 3.2f, 1 => 2.2f, 2 => 1.5f, _ => 1.1f }; Shafts.Steps = Steps[Tier]; Shafts.Down = Down[Tier]; Shafts.Shadows = Tier > 0; if (Tier == 0) Shader.EnableKeyword("_LITE"); else Shader.DisableKeyword("_LITE"); w = 0; settle = Mathf.Max(settle, 2.5f); slow = fast = steady = 0; sum = 0; n = 0;
+            Detail.Pixels = Tier switch { 0 => 5f, 1 => 3.5f, 2 => 1.8f, _ => 1.2f }; Shafts.Steps = Steps[Tier]; Shafts.Down = Down[Tier]; Shafts.Shadows = Tier > 0; if (Tier == 0) Shader.EnableKeyword("_LITE"); else Shader.DisableKeyword("_LITE"); w = 0; settle = Mathf.Max(settle, 2.5f); slow = fast = steady = 0; sum = 0; n = 0;
         }
         /// <summary>Never draws more pixels than the tier is meant for: a 4K or a phone screen is scaled up from less.</summary>
         void Fit()
