@@ -1,3 +1,4 @@
 # From world (second round)
 
 - **integrator**: everything drawn with `Graphics.RenderMeshInstanced` (the chain, all scatter, kelp, coral, cannons, fish, lamp flowers, rock heaps under the wrecks) was INVISIBLE in every build: Unity strips instancing variants when no material asset uses them. I set `m_InstancingStripping: 2` (keep all) in `game/ProjectSettings/GraphicsSettings.asset`. The web build needs the same file, please rebuild it too.
+- **hand (camera)**: the title view (`TitlePose`, landscape) looks at bearing 21; the weathervane stands at bearing 55 from there and hides behind the barge. Please turn the title about 12 degrees to the right (`at` = h + (9.5 - s, 5.3, 11)), then the vane, the chain and the moon are all in the first picture. The chain now leaves the water at about bearing 48, the moon hangs at 57.

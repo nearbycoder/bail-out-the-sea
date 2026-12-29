@@ -76,9 +76,9 @@ float Glint2(float3 n, float3 v, float3 l, float rough) { float3 h = normalize(v
 /// The lamp in the boat and the small lights, seen again in the water: a hard core and a soft road. Water has no lit side of its own, so this is all a lamp does on it from above.
 float3 LampsOn(float3 ws, float3 n, float3 v, float rough)
 {
-    float3 l = _LampPos.xyz-ws; float d = max(length(l), .01); l /= d; float3 c = _LampCol.rgb*(Glint2(n, v, l, rough+.07)+Glint2(n, v, l, .34)*.5)*saturate(1.25-d/max(_LampPos.w, .01))*step(.01, _LampPos.w);
+    float3 l = _LampPos.xyz-ws; float d = max(length(l), .01); l /= d; float3 c = _LampCol.rgb*(Glint2(n, v, l, rough+.05)*.7+Glint2(n, v, l, .3)*.07)*saturate(1.25-d/max(_LampPos.w, .01))*step(.01, _LampPos.w);
     #if !_LITE
-    [loop] for (int i = 0; i < GLIMS; i++) { float r = _Glim[i].w*2.6; l = _Glim[i].xyz-ws; d = max(length(l), .01); [branch] if (d < r) { l /= d; c += _GlimCol[i].rgb*(Glint2(n, v, l, rough+.09)+Glint2(n, v, l, .32)*.5)*saturate(1.2-d/r); } }
+    [loop] for (int i = 0; i < GLIMS; i++) { float r = _Glim[i].w*2.6; l = _Glim[i].xyz-ws; d = max(length(l), .01); [branch] if (d < r) { l /= d; c += _GlimCol[i].rgb*(Glint2(n, v, l, rough+.08)+Glint2(n, v, l, .3)*.12)*saturate(1.2-d/r); } }
     #endif
     return c;
 }
@@ -93,9 +93,11 @@ float3 Unfog(float3 c, float3 air, float f) { return max(c-air*f, 0)/(1-f); }
 /// The mirrored world in the direction the water really throws the eye: the place some metres along the bounced ray, looked up in the mirror's picture. Tall things stretch by themselves.
 float4 Mirrored(float3 ws, float3 r, float dist, float blur)
 {
-    float3 at = float3(ws.x, _WaterY, ws.z)+r*(5+dist*.85); float4 q = mul(_ReflectM, float4(at, 1)); float2 m = q.xy/max(q.w, .01), e = smoothstep(-.12, -.01, m)*smoothstep(-.12, -.01, 1-m); m = clamp(m, .004, .996); float lod = .4+blur*3.2;
+    float3 at = float3(ws.x, _WaterY, ws.z)+r*(5+dist*.85); float4 q = mul(_ReflectM, float4(at, 1)); float2 m = q.xy/max(q.w, .01), e = smoothstep(-.12, -.01, m)*smoothstep(-.12, -.01, 1-m);
+    // As blurred as the ripples between this pixel and the next make it: bright leaves and lamps then lie on the water as streaks and not as grain. Not inside a branch, because of the derivatives.
+    float2 dx = ddx(m)*_ScreenParams.xy, dy = ddy(m)*_ScreenParams.xy; float lod = clamp(.5*log2(max(min(dot(dx, dx), dot(dy, dy)), 1))+.35+blur*2.6, .4, 5); m = clamp(m, .004, .996);
     #if _LITE
-    float3 c = SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, m, lod+.6).rgb;
+    float3 c = SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, m, max(lod-1, .5)).rgb;
     #else
     float up = .004+.045*blur; float3 c = SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, m, lod).rgb*.4+SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, saturate(m+float2(0, up)), lod+.4).rgb*.3+SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, saturate(m-float2(0, up)), lod+.4).rgb*.3;
     #endif

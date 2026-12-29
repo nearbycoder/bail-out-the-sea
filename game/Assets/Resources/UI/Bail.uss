@@ -92,6 +92,7 @@ Label { padding: 0; margin: 0; color: var(--ink); white-space: normal; }
 .field .unity-base-text-field__input { background-color: rgb(255,251,236); border-width: 1.5px; border-color: var(--ink); border-radius: 3px; color: var(--ink); padding: 8px; -unity-text-align: upper-left; white-space: normal; }
 
 .line { background-color: rgba(9,38,43,0.8); border-radius: 5px; padding: 5px 14px; }
+.goaltag { width: 48px; height: 46px; align-items: center; justify-content: center; flex-shrink: 0; margin-right: 2px; }
 .chip { background-color: rgba(9,38,43,0.72); border-radius: 5px; padding: 3px 9px; }
 .shade { text-shadow: 0 2px 5px rgba(4,24,28,0.75); }
 .pop { position: absolute; color: rgb(255,232,168); -unity-text-outline-width: 0.4px; -unity-text-outline-color: rgb(70,40,8); text-shadow: 0 2px 4px rgba(30,16,0,0.7); -unity-text-align: middle-center; white-space: nowrap; }

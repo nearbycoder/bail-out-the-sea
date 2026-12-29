@@ -175,7 +175,7 @@ namespace Bail
         void Launch(Vector3 from, Vector3 end, Dest d, float off, float size, bool auto, float delay)
         {
             int k = 0; while (k < shots.Length && shots[k].On) k++; if (k == shots.Length) { float old = -1; k = 0; for (int i = 0; i < shots.Length; i++) if (shots[i].T > old) { old = shots[i].T; k = i; } Land(ref shots[k]); }
-            ref var s = ref shots[k]; s = default; s.On = true; s.Auto = auto; s.Ice = g.Sim.Freezes; s.Delay = delay; s.Off = off; s.Gusto = gusto; s.Dist = Flat(end - g.Work.Hero.position); s.Size = size; s.D = d; s.Fill = 1; s.From = from; s.End = end; if (g.Sim.Skims && s.Dist > 9 && !g.Work.AtWall) s.Hops = s.Skips = s.Dist > 17 ? 2 : 1; if (delay <= 0) Hop(ref s);
+            ref var s = ref shots[k]; s = default; s.On = true; s.Auto = auto; s.Ice = g.Sim.Freezes; s.Delay = delay; s.Off = off; s.Gusto = gusto; s.Dist = Flat(end - g.Work.Hero.position) * (g.Work.AtWall ? 1.45f : 1); s.Size = size; s.D = d; s.Fill = 1; s.From = from; s.End = end; if (g.Sim.Skims && s.Dist > 9 && !g.Work.AtWall) s.Hops = s.Skips = s.Dist > 17 ? 2 : 1; if (delay <= 0) Hop(ref s);
         }
         void Hop(ref Shot s)
         {

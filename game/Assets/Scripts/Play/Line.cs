@@ -45,8 +45,8 @@ namespace Bail
         {
             if (!g.Work.Root) return; float rate = (float)g.Sim.Rate; bool on = g.Work.HasRaft && (rate > 0 || g.Sim.BrigadeRate > 0) && !g.Tide.Running && !g.Ending.Running; if (on != On_) { On_ = on; ropeA.T.gameObject.SetActive(on); ropeB.T.gameObject.SetActive(on); if (flumeA) { flumeA.gameObject.SetActive(on); } station = -1; } if (!on) return;
             t -= dt; if (station != g.Work.Station || t < 0 && Mathf.Abs(level - g.Env.WaterY) > .35f || g.Work.Moving && t < -.1f) { t = .6f; Build(); if (flumeA) { flumeA.gameObject.SetActive(true); } }
-            speed = Bits.Damp(speed, Mathf.Clamp(.8f + .75f * Mathf.Log10((float)(g.Sim.Rate + 1)), .8f, 6.5f), 1, dt); run = (run + speed * dt) % (BucketEvery * 2);
-            var eye = g.Cam.Cam ? g.Cam.Cam.transform.position : start; int a = 0, b = 0, w = 0; float time = Time.time; float gap = Mathf.Max(BucketEvery, length / MaxB); for (float d = run % gap; d < length; d += gap)
+            speed = Bits.Damp(speed, Mathf.Clamp(.8f + .75f * Mathf.Log10((float)(g.Sim.Rate + 1)), .8f, 6.5f), 1, dt); float gap = Mathf.Max(BucketEvery, length / MaxB); run = (run + speed * dt) % gap;
+            var eye = g.Cam.Cam ? g.Cam.Cam.transform.position : start; int a = 0, b = 0, w = 0; float time = Time.time; for (float d = run % gap; d < length; d += gap)
             {
                 Point(d, out var p, out var dir); var side = Vector3.Cross(Vector3.up, dir).normalized * Side; float dist = (p - eye).sqrMagnitude; var q = Quaternion.LookRotation(new Vector3(dir.x, 0, dir.z) + Vector3.forward * 1e-4f) * Quaternion.Euler(Mathf.Sin(time * 2.1f + d) * 6 - speed * 1.5f, 0, Mathf.Sin(time * 1.7f + d * 1.3f) * 4); var up = Matrix4x4.TRS(p + side, q, Vector3.one); bool close = dist < 3600 && bucket;
                 if (close && a < MaxB) nearB[a++] = up; else if (b < farB.Length) farB[b++] = up; if (dist < 1600 && w < MaxB) water[w++] = Matrix4x4.TRS(p + side + q * Vector3.down * .66f, q, Vector3.one * .25f);

@@ -56,7 +56,7 @@ Shader "Bail/Sea"
                 // ---- shape: big waves, the tide, the funnel, rings, fine ripples
                 float3 off; float2 sl, ws; float crest, inside, lost; Waves(p, dist*.0035, off, sl, crest); float2 sg = SurgeAt(p); sl.y += sg.y; WhirlAt(i.ws.xz, ws, inside); sl += ws;
                 float ring = Rings(i.ws.xz, sl)*step(dist, 220); float wild = saturate(_SeaC.w-1.15);
-                float2 fine = Fine(p, dist, lost); float choppy = (.27+.45*saturate(_SeaC.w))*LAB_BUMP*_TuneA.x; float sp = 0;
+                float2 fine = Fine(p, dist, lost); float choppy = (.26+.36*saturate(_SeaC.w))*LAB_BUMP*_TuneA.x; float sp = 0;
                 [branch] if (inside > 0)
                 {   // A spiral that never winds up: polar coordinates with the log of the radius.
                     float2 d = i.ws.xz-_WhirlA.xy; float r = length(d), lr = log(max(r/_WhirlA.z, .01)), an = atan2(d.y, d.x); float2 q = float2(an/6.2831853*3+lr*.55+_WhirlB.x*.16, lr*1.6+_WhirlB.x*.20);
@@ -84,7 +84,7 @@ Shader "Bail/Sea"
                 float thin = saturate(crest*.5+.32)*saturate(off.y*1.6+.12)+saturate(sg.x*.16)*(.5+.5*saturate(sg.x/max(_Surge.y, .5)))+saturate(length(fine)*.35-.1)*.25; c += WaterGlow(v, n, saturate(thin))*(.35+.65*shade)*_TuneB.w;
                 // ---- above: the mirror. At a slant the eye sees mostly the sides of ripples that lean towards it, so the far sea is darker than its sky
                 float nv = max(dot(n, v), .02), fr = .026+.974*pow(1-nv, 5)/(1+rough*3.4); float3 r = reflect(-v, n); r.y = max(abs(r.y), .012); float3 sky = Unfog(SkyBase(normalize(r)), air, haze*.7); float mirror = _ReflectOn*LAB_MIRROR*(1-inside*.8);
-                [branch] if (mirror > .01) { float4 s = Mirrored(i.ws, normalize(float3(r.x, max(r.y, .03), r.z)), dist, saturate(lost*.9+.05)); sky = lerp(sky, Unfog(s.rgb, air, haze), mirror*s.a); }
+                { float4 s = Mirrored(i.ws, normalize(float3(r.x, max(r.y, .03), r.z)), dist, saturate(lost*.9+.05)); sky = lerp(sky, Unfog(s.rgb, air, haze), mirror*s.a); }
                 fr = saturate(fr*_TuneA.y); fr *= lerp(1, .55, saturate(1-hull*2.2)); c = lerp(c, sky, fr);
                 // ---- the sun on it: a soft road of light, and hard sparks from the near ripples. Then the lamps
                 c += sun*Glint(n, v, rough+.09); float3 ns = normalize(float3(-slope.x*1.35, 1, -slope.y*1.35)); float spark = pow(saturate(dot(reflect(-v, ns), _SunDir.xyz)), 1100); c += sun*spark*22*saturate(60/dist)*_TuneB.z;

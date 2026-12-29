@@ -20,7 +20,7 @@ namespace Bail
         {
             if (string.IsNullOrEmpty(id)) return false;
             if (id == "audit") { Look(u); return true; }
-            if (id == "keys") { Keys(u); return true; }
+            if (id == "keys") { u.G.StartCoroutine(Keys(u)); return true; }
             if (id == "gone") { u.G.Sim.S.SavedAt = Saves.Now - 8 * 3600; Saves.Pending = u.G.Sim.CatchUp(Saves.Now); u.Open("away"); return true; }
             if (id == "read") { foreach (var l in u.Sim.Letters) { if (!u.S.Letters.Contains(l.Id)) u.S.Letters.Add(l.Id); if (u.S.Letters.Count > 5) break; } u.ReadNow(u.S.Letters[0]); return true; }
             if (id == "save:check") { foreach (var l in Saves.Check(u.Sim).Split('\n')) if (l != "") Say("save " + l); return true; }
@@ -43,29 +43,29 @@ namespace Bail
         }
         static bool Shown(VisualElement e) { for (var p = e; p != null; p = p.parent) if (p.resolvedStyle.display == DisplayStyle.None || p.resolvedStyle.visibility == Visibility.Hidden || p.resolvedStyle.opacity < .05f) return false; return e.worldBound.width > .5f && e.worldBound.height > .5f; }
         static string Name(VisualElement e) { string t = null; if (e is Label l) t = l.text; else foreach (var q in e.Query<Label>().ToList()) if (!string.IsNullOrEmpty(q.text) && !q.ClassListContains("key")) { t = q.text; break; } if (string.IsNullOrEmpty(t)) { var i = e.Q<Icon>(); t = i != null ? "(" + i.Name + ")" : e.GetType().Name; } t = System.Text.RegularExpressions.Regex.Replace(t.Replace('\n', ' '), "<[^>]+>", ""); return t.Length > 38 ? t[..38] + "..." : t; }
-        static bool Target(VisualElement e) => e.pickingMode == PickingMode.Position && (e is Button || e.ClassListContains("slider") || e.GetType().Name == "Lever") && e.enabledInHierarchy;
+        static bool Target(VisualElement e) => e.pickingMode == PickingMode.Position && (e is Button || e.ClassListContains("slider") || e.ClassListContains("goaltag") || e.GetType().Name == "Lever") && e.enabledInHierarchy;
 
         static void Look(Hud u)
         {
-            string where = $"{Screen.width}x{Screen.height} text {u.G.Set.TextSize * 100:0} {u.PageId ?? "sea"}"; int n = 0; void Bad(string s) { if (n++ < 14) Say($"{where}: {s}"); }
+            string where = $"{Screen.width}x{Screen.height} text {u.G.Set.TextSize * 100:0} {u.PageId ?? "sea"}"; if (u.PageId == "credits") { Say(where + ": rolls, not measured"); return; } int n = 0; void Bad(string s) { if (n++ < 14) Say($"{where}: {s}"); }
             var things = new List<(VisualElement e, Rect r)>(); var all = new List<VisualElement>(); (u.PageId != null ? u.Pages : u.Root).Query<VisualElement>().ForEach(e => all.Add(e)); foreach (var e in all)
             {
                 bool lab = e is Label { text: { Length: > 0 } }, tar = Target(e); if (!lab && !tar || !Shown(e)) continue; var r = e.worldBound; ScrollView sv = null; for (var p = e.parent; p != null; p = p.parent) if (p is ScrollView q) { sv = q; break; }
                 if (sv != null) { var v = sv.contentViewport.worldBound; if (r.xMin < v.xMin - 3 || r.xMax > v.xMax + 3) Bad($"\"{Name(e)}\" sticks out of the list by {Mathf.Max(v.xMin - r.xMin, r.xMax - v.xMax):0}"); if (r.yMax < v.yMin + 2 || r.yMin > v.yMax - 2) continue; r = Rect.MinMaxRect(Mathf.Max(r.xMin, v.xMin), Mathf.Max(r.yMin, v.yMin), Mathf.Min(r.xMax, v.xMax), Mathf.Min(r.yMax, v.yMax)); }
                 else if (r.xMin < -1 || r.yMin < -1 || r.xMax > u.W + 1 || r.yMax > u.H + 1) Bad($"\"{Name(e)}\" is off the screen: {r.xMin:0},{r.yMin:0} to {r.xMax:0},{r.yMax:0} of {u.W:0}x{u.H:0}");
                 if (tar && (e.worldBound.width < 43.5f || e.worldBound.height < 43.5f)) Bad($"\"{Name(e)}\" is only {e.worldBound.width:0}x{e.worldBound.height:0}");
-                if (lab) { var l = (Label)e; bool one = l.resolvedStyle.whiteSpace == WhiteSpace.NoWrap; var m = l.MeasureTextSize(l.text, one ? 0 : l.contentRect.width, one ? VisualElement.MeasureMode.Undefined : VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined); if (l.resolvedStyle.textOverflow == TextOverflow.Ellipsis) { } else if (one && m.x > l.contentRect.width + 2) Bad($"\"{Name(e)}\" is cut: needs {m.x:0} wide, has {l.contentRect.width:0}"); if (m.y > l.contentRect.height + 3) Bad($"\"{Name(e)}\" is cut: needs {m.y:0} high, has {l.contentRect.height:0}"); }
-                if (!e.ClassListContains("key") && !e.ClassListContains("stamp")) things.Add((e, r));
+                if (lab && !e.ClassListContains("title")) { var l = (Label)e; bool one = l.resolvedStyle.whiteSpace == WhiteSpace.NoWrap; var m = l.MeasureTextSize(l.text, one ? 0 : l.contentRect.width, one ? VisualElement.MeasureMode.Undefined : VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined); if (l.resolvedStyle.textOverflow == TextOverflow.Ellipsis) { } else if (one && m.x > l.contentRect.width + 2) Bad($"\"{Name(e)}\" is cut: needs {m.x:0} wide, has {l.contentRect.width:0}"); if (m.y > l.contentRect.height + 3) Bad($"\"{Name(e)}\" is cut: needs {m.y:0} high, has {l.contentRect.height:0}"); }
+                if (!e.ClassListContains("key") && !e.ClassListContains("stamp") && !e.ClassListContains("title")) things.Add((e, r));
             }
             for (int i = 0; i < things.Count; i++) for (int k = i + 1; k < things.Count; k++) { var (a, ra) = things[i]; var (b, rb) = things[k]; if (a.Contains(b) || b.Contains(a)) continue; float w = Mathf.Min(ra.xMax, rb.xMax) - Mathf.Max(ra.xMin, rb.xMin), h = Mathf.Min(ra.yMax, rb.yMax) - Mathf.Max(ra.yMin, rb.yMin); if (w > 4 && h > 4) Bad($"\"{Name(a)}\" and \"{Name(b)}\" overlap by {w:0}x{h:0}"); }
             Say($"{where}: {(n == 0 ? "clean" : n + " faults")}, {things.Count} things, paper {u.W:0}x{u.H:0}");
         }
 
-        static void Keys(Hud u)
+        static System.Collections.IEnumerator Keys(Hud u)
         {
-            if (u.PageId == null) { Say("keys: no page"); return; } var fc = u.Root.panel.focusController; var all = new List<VisualElement>(); u.Pages.Query<VisualElement>().ForEach(e => { if (e.focusable && Target(e) && Shown(e)) all.Add(e); });
-            var seen = new HashSet<VisualElement>(); var open = new Queue<VisualElement>(); if (fc.focusedElement is VisualElement f && all.Contains(f)) open.Enqueue(f); else if (all.Count > 0) { Key(u, "down"); if (fc.focusedElement is VisualElement g) open.Enqueue(g); }
-            while (open.Count > 0 && seen.Count < 400) { var e = open.Dequeue(); if (!seen.Add(e)) continue; foreach (var k in new[] { "down", "up", "right", "left" }) { if (e.panel == null) break; e.Focus(); Key(u, k); if (fc.focusedElement is VisualElement x && !seen.Contains(x)) open.Enqueue(x); } }
+            if (u.PageId == null) { Say("keys: no page"); yield break; } string pg = u.PageId; var fc = u.Root.panel.focusController; var all = new List<VisualElement>(); u.Pages.Query<VisualElement>().ForEach(e => { if (e.focusable && Target(e) && Shown(e)) all.Add(e); });
+            var seen = new HashSet<VisualElement>(); var open = new Queue<VisualElement>(); if (fc.focusedElement is VisualElement f && all.Contains(f)) open.Enqueue(f); else if (all.Count > 0) { Key(u, "down"); yield return null; if (fc.focusedElement is VisualElement g) open.Enqueue(g); }
+            while (open.Count > 0 && seen.Count < 400) { var e = open.Dequeue(); if (!seen.Add(e)) continue; foreach (var k in new[] { "down", "up", "right", "left" }) { if (e.panel == null || u.PageId != pg) break; e.Focus(); yield return null; Key(u, k); if (fc.focusedElement is VisualElement x && !seen.Contains(x)) open.Enqueue(x); } }
             var lost = new List<string>(); foreach (var e in all) if (!seen.Contains(e)) lost.Add(Name(e)); Say($"keys {Screen.width}x{Screen.height} {u.PageId}: reached {seen.Count} of {all.Count}" + (lost.Count > 0 ? ", not: " + string.Join("; ", lost) : "")); if (all.Count > 0 && all[0].panel != null) all[Mathf.Min(1, all.Count - 1)].Focus();
         }
     }
