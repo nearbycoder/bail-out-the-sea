@@ -125,13 +125,15 @@ namespace Bail
             for (int i = 0; i < n; i++) { float u = (i + .5f) / n; var p = At(u); var d = At(u + .01f) - At(u - .01f); f.Put(scale > .3f ? "link" : "link_far", p, Quaternion.FromToRotation(Vector3.up, d.normalized) * Quaternion.Euler(0, (i & 1) * 90 + 45, 0), scale); }
         }
 
+        /// <summary>No tall weed between the raft of the harbour floor and the eye.</summary>
+        static float Off(float x, float z) => Mathf.Clamp01(((new Vector2(x, z) - Map.Stations[5].XZ).magnitude - 58) / 14);
         IEnumerator Kelp(Transform r)
         {
             const int s = 6; var f = New(s, Old); var p = New(s, Plant); var at = Map.Stations[s].XZ;
             // groves with lanes between them; the lane ahead leads to the arch
             float Grove(float x, float z) { var q = Lay.Local(s, x, z); float lane = Mathf.Clamp01((Mathf.Abs(q.x - q.y * .34f + 2) - 9) / 7); if (q.y < -10) lane = 1; return Mathf.Clamp01(Lay.Noise(x, z, .045f, 3) * 3.2f - .95f) * lane; }
-            yield return Scatter.Fill(p, new Rule(s, 610, 3.9f, 1.5f, 3.1f, "kelp_a", "kelp_a", "kelp_b") { Keep = 1.1f, Lean = .15f, MaxSlope = 3, Mask = (x, z) => Grove(x, z) * .9f }, at, 100);
-            yield return Scatter.Fill(p, new Rule(s, 620, 3.3f, .5f, 1.4f, "kelp_b", "kelp_b", "kelp_a") { Keep = 1.4f, Lean = .3f, MaxSlope = 3, Mask = (x, z) => Mathf.Clamp01(Grove(x, z) * .5f + .06f) }, at, 80);
+            yield return Scatter.Fill(p, new Rule(s, 610, 3.9f, 1.5f, 3.1f, "kelp_a", "kelp_a", "kelp_b") { Keep = 1.1f, Lean = .15f, MaxSlope = 3, Mask = (x, z) => Grove(x, z) * .9f * Off(x, z) }, at, 100);
+            yield return Scatter.Fill(p, new Rule(s, 620, 3.3f, .5f, 1.4f, "kelp_b", "kelp_b", "kelp_a") { Keep = 1.4f, Lean = .3f, MaxSlope = 3, Mask = (x, z) => Mathf.Clamp01(Grove(x, z) * .5f + .06f) * Off(x, z) }, at, 80);
             // towers: single plants as tall as the water was deep, the first thing you see here
             for (int i = 0; i < 34; i++) { bool l = i % 2 == 0; float z = 26 + Lay.R(i, 11, 6) * 66, x = (l ? -1 : 1) * (15 + Lay.R(i, 12, 6) * 30) + z * .12f; var q = Lay.At(s, x, z, -.6f); float top = -Lay.R(i, 13, 6, 82, 112), k = Mathf.Clamp((top - q.y) / 13.6f, 1.6f, 4.6f); p.Put("kelp_a", q, Quaternion.Euler(Lay.R(i, 15, 6, -5, 5), i * 83, Lay.R(i, 16, 6, -5, 5)), new Vector3(k * .72f, k, k * .72f)); if (i % 3 == 0) p.Put("kelp_b", q + Vector3.up * k * 3, Quaternion.Euler(0, i * 41, 0), k * .8f); } yield return null;
             foreach (var c in new[] { arch6, left6, right6 }) { c.Grow(p, new[] { "kelp_b", "kelp_a" }, 38, .0f, .7f, -132, .6f, 1.5f, 2); c.Grow(p, new[] { "kelp_b" }, 14, .8f, 1, -120, .5f, 1.1f, 0, 1); c.Grow(f, new[] { "coral_b", "sponge", "anemone", "coral_c", "starfish" }, 46, .1f, .9f, -142, 1.1f, 3.2f, 1, 2); yield return null; }
@@ -258,7 +260,7 @@ namespace Bail
         {
             var at = Map.Stations[Mathf.Max(0, now)].XZ; foreach (var c in crags)
             {
-                float reach = c.Wide * (c.Is == Crag.Kind.Mound ? 1.25f : .95f); bool hide = c.Own != now && c.Is != Crag.Kind.Arch && (new Vector2(c.Foot.x, c.Foot.z) - at).magnitude < 28 + reach; bool fine = c.Fine && now >= c.A && now <= c.B;
+                float reach = c.Wide * (c.Is == Crag.Kind.Mound ? 1.25f : .95f); bool hide = c.Own != now && (new Vector2(c.Foot.x, c.Foot.z) - at).magnitude < 28 + reach; bool fine = c.Fine && now >= c.A && now <= c.B;
                 if (c.Fine && c.Fine.activeSelf != (fine && !hide)) c.Fine.SetActive(fine && !hide); if (c.Far && c.Far.activeSelf != (!fine && !hide)) c.Far.SetActive(!fine && !hide);
                 if (!hide) continue; foreach (var g in giants) if ((new Vector2(g.P.x, g.P.z) - new Vector2(c.Foot.x, c.Foot.z)).sqrMagnitude < 40) { if (g.Fine) g.Fine.SetActive(false); if (g.Far) g.Far.SetActive(false); }
             }
@@ -268,7 +270,7 @@ namespace Bail
             Clear(); int n = game.Sim.S.People; if (n != folk) { folk = n; foreach (var h in homes) if (h.g) Kit.Paint(h.g, Town.Mat(h.people & 7, n >= h.people)); }
             if (want.Count > 0) { var g = want.Dequeue(); if (!g.Fine && now >= g.A && now <= g.B) { var t = Put(g.Name, world.Root, g.P, g.Q, g.S, g.Mat); if (t) { g.Fine = t.gameObject; if (g.Far && g.Far != g.Fine) g.Far.SetActive(false); } } }
             for (int k = 0; k < 2 && wantRock.Count > 0; k++) { var c = wantRock.Dequeue(); if (c.Fine || now < c.A || now > c.B) continue; c.Fine = c.Show(true, world.Root, world.Terrain.Material); c.Far?.SetActive(false); }
-            for (int s = Mathf.Max(5, now is 9 or >= 12 ? now : now - 1); s <= Mathf.Min(13, now + 1); s++) foreach (var f in fields[s]) f.Draw(cam); if (now >= 8) farField?.Draw(cam); life.Tick(dt, cam, eye, water);
+            for (int s = Mathf.Max(5, now >= 7 ? now : now - 1); s <= Mathf.Min(13, now + 1); s++) foreach (var f in fields[s]) f.Draw(cam); if (now >= 8) farField?.Draw(cam); life.Tick(dt, cam, eye, water);
         }
         public bool Blocked(Vector3 p, float r)
         {
