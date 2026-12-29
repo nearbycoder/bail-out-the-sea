@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1be43f4c216a4ac0b95fee144eb81bf, type: 3}
+  m_Name: Refs
+  m_EditorClassIdentifier: Assembly-CSharp::Bail.Refs
+  Surface: {fileID: 18700000, guid: 966cfa9d6143b30b1b4a766cf13f26dc, type: 3}
+  Bump: {fileID: 18700000, guid: b614b82be54efd69c8cca40232957c13, type: 3}
+  Noise: {fileID: 2800000, guid: 257736cc85d4eac788fb75b86bf745ce, type: 3}
+  WaterN: {fileID: 2800000, guid: aa78eb5a0883a0011a2f969621740ac6, type: 3}
+  Foam: {fileID: 2800000, guid: 16bc75858de9b8ce6b3411d71adb98a2, type: 3}
+  Caustic: {fileID: 2800000, guid: 2ba1352bd005f64879d46e47dd0c1208, type: 3}
+  Drop: {fileID: 2800000, guid: 1ecdd8aa58e1c9454bb60521bc669fc9, type: 3}
+  Spray: {fileID: 2800000, guid: 98c5a5b3732109532b24f030aa429ec4, type: 3}
