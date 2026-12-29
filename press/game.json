@@ -8,7 +8,7 @@
   "dimensions": "3D",
   "genre": "Incremental, an open world that drains",
   "engine": "Unity 7",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "input": [
     "mouse",
@@ -28,22 +28,22 @@
   "url": "https://nearbycoder.github.io/bail-out-the-sea/",
   "play": "https://nearbycoder.github.io/bail-out-the-sea/play/",
   "repo": "https://github.com/nearbycoder/bail-out-the-sea",
-  "release": "https://github.com/nearbycoder/bail-out-the-sea/releases/tag/v1.0.0",
+  "release": "https://github.com/nearbycoder/bail-out-the-sea/releases/tag/v1.0.1",
   "downloads": {
     "windows": {
-      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-windows.zip",
-      "bytes": 130560982
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-windows.zip",
+      "bytes": 130565977
     },
     "mac": {
-      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-mac.zip",
-      "bytes": 123653610
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-mac.zip",
+      "bytes": 123654765
     },
     "linux": {
-      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-linux.zip",
-      "bytes": 132200405
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-linux.zip",
+      "bytes": 132190661
     },
     "android": {
-      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-android.apk",
+      "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.1/bail-out-the-sea-1.0.1-android.apk",
       "bytes": 81345289
     }
   },
