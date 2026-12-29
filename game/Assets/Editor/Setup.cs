@@ -57,7 +57,7 @@ public static class Setup
             if (typeof(ScriptableRendererFeature).IsAssignableFrom(typeof(Shafts))) Feature(rd, typeof(Shafts), "Shafts"); { var o = new SerializedObject(rd); Set(o, "m_CopyDepthMode", 0); o.ApplyModifiedPropertiesWithoutUndo(); }
             var ao = rd.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>().FirstOrDefault(); if (ao) { var o = new SerializedObject(ao); Set(o, "m_Settings.Radius", .6f); Set(o, "m_Settings.Intensity", 1.5f); Set(o, "m_Settings.Falloff", 170f); o.ApplyModifiedPropertiesWithoutUndo(); }
             var s = new SerializedObject(a); Set(s, "m_RequireOpaqueTexture", true); Set(s, "m_OpaqueDownsampling", q < 2 ? 1 : 0); Set(s, "m_AdditionalLightsRenderingMode", 0); Set(s, "m_AdditionalLightShadowsSupported", false); s.ApplyModifiedPropertiesWithoutUndo();
-            var vp = AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Dir}/{names[q]}Volume.asset"); if (vp && vp.TryGet<ShadowsVolumeOverride>(out var v)) { v.maxShadowDistance.Override(new[] { 60f, 100f, 170f, 230f }[q]); v.cascadeSplit0.Override(q < 2 ? .25f : .07f); v.cascadeSplit1.Override(.2f); v.cascadeSplit2.Override(.47f); EditorUtility.SetDirty(v); EditorUtility.SetDirty(vp); }
+            var vp = AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Dir}/{names[q]}Volume.asset"); if (vp && vp.TryGet<ShadowsVolumeOverride>(out var v)) { v.maxShadowDistance.Override(new[] { 45f, 85f, 170f, 230f }[q]); if (q < 2) v.cascadeCount.Override(q + 1); v.cascadeSplit0.Override(q < 2 ? .25f : .07f); v.cascadeSplit1.Override(.2f); v.cascadeSplit2.Override(.47f); EditorUtility.SetDirty(v); EditorUtility.SetDirty(vp); }
             EditorUtility.SetDirty(rd); EditorUtility.SetDirty(a);
         }
     }

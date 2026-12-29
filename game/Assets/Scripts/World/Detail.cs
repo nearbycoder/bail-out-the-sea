@@ -56,6 +56,8 @@ namespace Bail
                 if (k != t.Now) { t.Now = (sbyte)k; t.R.forceMeshLod = (short)k; all[at - 1] = t; }
             }
         }
+        /// <summary>The reflection is small and the waves shake it: coarser by two steps while it is drawn.</summary>
+        public static void Glass(bool on) { if (Off) return; foreach (var t in all) if (t.R && t.Now < t.Top) t.R.forceMeshLod = (short)(on ? Mathf.Min(t.Top, t.Now + 2) : t.Now); }
         /// <summary>All lists one after the other in one index buffer.</summary>
         internal static int[] Join(int[] x, int ni, int[][] l, List<MeshLodRange> into)
         {

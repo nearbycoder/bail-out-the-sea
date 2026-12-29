@@ -19,6 +19,8 @@ namespace Bail
         public Mood Seen; public Post Lens; public Tiers Tiers;
         /// <summary>0 low .. 3 ultra, as it is running now.</summary>
         public int Tier => Tiers == null ? 2 : Tiers.Tier;
+        /// <summary>Low or Medium: every pass counts.</summary>
+        public static bool Lean;
         /// <summary>0..1: how many small things (gulls, grass, bubbles) this machine can carry.</summary>
         public float Swarm => Tiers == null ? 1 : Tiers.Swarm;
 

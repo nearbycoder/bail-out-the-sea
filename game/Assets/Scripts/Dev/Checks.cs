@@ -25,6 +25,14 @@ namespace Bail
         {
             yield return new WaitForEndOfFrame(); yield return null; if (rest == null) Say($"first picture {Time.realtimeSinceStartup:0.00} s after the start"); float t = Time.realtimeSinceStartup; while (G.World.Ready < 1 && Time.realtimeSinceStartup - t < 20) yield return null; if (rest == null) Say($"world ready {Time.realtimeSinceStartup:0.00} s after the start, tier {QualitySettings.GetQualityLevel()}");
         }
+        IEnumerator Split()
+        {
+            var t = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"); var d = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"); var p = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count"); var m = GameObject.Find("Mirror")?.GetComponent<Camera>();
+            var sum = new double[2, 4]; var ms = new[] { new List<float>(), new List<float>() }; yield return null; yield return null; bool last = m && m.enabled, was = last;
+            for (int i = 0; i < 240; i++) { yield return new WaitForEndOfFrame(); bool now = m && m.enabled; yield return null; int k = now ? 1 : 0; sum[k, 0]++; sum[k, 1] += t.LastValue; sum[k, 2] += d.LastValue; sum[k, 3] += p.LastValue; ms[k].Add(Time.unscaledDeltaTime * 1000); }
+            for (int k = 0; k < 2; k++) { double n = Math.Max(1, sum[k, 0]); ms[k].Sort(); Say($"split {(k == 1 ? "with" : "without")} reflection: {n:0} frames, {sum[k, 1] / n / 1000:0}k triangles, {sum[k, 2] / n:0} draw calls, {sum[k, 3] / n:0} set-pass, median {(ms[k].Count > 0 ? ms[k][ms[k].Count / 2] : 0):0.0} ms"); }
+            t.Dispose(); d.Dispose(); p.Dispose();
+        }
         /// <summary>What the picture is made of: triangles in sight, and the dozen biggest things.</summary>
         void Heavy()
         {
@@ -55,6 +63,7 @@ namespace Bail
                 case "still": return Still(x, y);   // still <model> <name>: one model alone, high up in the game's own light, before black and before white; build/pails.py makes a cut-out of the two
                 case "detail": return Now(() => { Detail.Off = x == "off"; Detail.Tick(G.Cam.Cam, true); });   // coarser versions of far things on or off, see World/Detail
                 case "heavy": return Now(Heavy);
+                case "split": return Split();   // the work of frames that draw the reflection and of those that do not
                 case "seen": return Now(Seen);   // what stands in front of the lens
                 case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
                 case "restart": return Again(false); case "wipe": return Again(true);

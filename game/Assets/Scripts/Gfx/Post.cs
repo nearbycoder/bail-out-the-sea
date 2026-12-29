@@ -26,8 +26,20 @@ namespace Bail
             if (g.Cam != null) { if (g.Cam.Now == CameraRig.Shot.Shop && blurWant <= 0) { focusWant = 4.6f; blurWant = -.55f; } else if (g.Cam.Now != CameraRig.Shot.Shop && blurWant < 0) blurWant = 0; }
             blur = Mathf.MoveTowards(blur, Mathf.Abs(blurWant), dt * 1.2f); focus = Mathf.Lerp(focus, focusWant, 1 - Mathf.Exp(-dt * 6)); dof.active = tier >= 2 && blur > .01f; if (dof.active) { dof.focusDistance.value = Mathf.Max(.3f, focus); dof.focalLength.value = Mathf.Lerp(20, 85, blur); dof.aperture.value = 4; }
         }
+        ScreenSpaceAmbientOcclusionVolumeOverride ao;
+        /// <summary>Low and Medium: the shade in corners is made from the depth that is there anyway, after the solid things. The better way needs their directions, and for that the engine draws the whole world once more.</summary>
+        void Corners()
+        {
+            if (!ao)
+            {
+                var now = VolumeManager.instance.isInitialized ? VolumeManager.instance.stack?.GetComponent<ScreenSpaceAmbientOcclusionVolumeOverride>() : null; float i = now ? now.intensity : 1.5f, r = now ? now.radius : .6f; var was = now ? now.mode : default;
+                ao = vol.sharedProfile.Add<ScreenSpaceAmbientOcclusionVolumeOverride>(true); ao.mode = was; ao.intensity = i; ao.radius = r; ao.quality = ScreenSpaceAmbientOcclusionQuality.Low; ao.afterOpaque = true;
+            }
+            ao.active = tier < 2;
+        }
         void Fit(Camera c)
         {
+            Corners();
             c.allowHDR = true; c.clearFlags = CameraClearFlags.Skybox; if (c.farClipPlane < 3000) c.farClipPlane = 4000; var d = c.GetUniversalAdditionalCameraData(); d.renderPostProcessing = true; d.dithering = true; d.requiresDepthOption = CameraOverrideOption.On; d.antialiasing = tier == 0 ? AntialiasingMode.FastApproximateAntialiasing : tier == 1 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None; d.antialiasingQuality = AntialiasingQuality.Medium; d.volumeLayerMask = ~0; c.allowMSAA = true;
         }
     }

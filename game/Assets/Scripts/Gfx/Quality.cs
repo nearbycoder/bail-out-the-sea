@@ -22,12 +22,12 @@ namespace Bail
         void Use(int tier)
         {
             tier = Mathf.Clamp(tier, 0, 3); if (tier != Tier) { Tier = tier; int vs = QualitySettings.vSyncCount; if (QualitySettings.count > tier && QualitySettings.GetQualityLevel() != tier) { QualitySettings.SetQualityLevel(tier, true); QualitySettings.vSyncCount = vs; } Lab.Again(); }
-            Detail.Pixels = Tier switch { 0 => 5f, 1 => 3.5f, 2 => 1.8f, _ => 1.2f }; Shafts.Steps = Steps[Tier]; Shafts.Down = Down[Tier]; Shafts.Shadows = Tier > 0; if (Tier == 0) Shader.EnableKeyword("_LITE"); else Shader.DisableKeyword("_LITE"); w = 0; settle = Mathf.Max(settle, 2.5f); slow = fast = steady = 0; sum = 0; n = 0;
+            Env.Lean = Tier < 2; Detail.Pixels = Tier switch { 0 => 5f, 1 => 3.5f, 2 => 1.8f, _ => 1.2f }; Shafts.Steps = Steps[Tier]; Shafts.Down = Down[Tier]; Shafts.Shadows = Tier > 0; if (Tier == 0) Shader.EnableKeyword("_LITE"); else Shader.DisableKeyword("_LITE"); w = 0; settle = Mathf.Max(settle, 2.5f); slow = fast = steady = 0; sum = 0; n = 0;
         }
         /// <summary>Never draws more pixels than the tier is meant for: a 4K or a phone screen is scaled up from less.</summary>
         void Fit()
         {
-            if (w == Screen.width && h == Screen.height) return; w = Screen.width; h = Screen.height; var a = UniversalRenderPipeline.asset; if (!a) return; float s = Mathf.Clamp(Mathf.Sqrt(MaxPixels[Tier] / Mathf.Max(1, (float)w * h)), .5f, 1) * (Tier == 0 ? relief : 1); if (Mathf.Abs(a.renderScale - s) > .01f) a.renderScale = s;
+            if (w == Screen.width && h == Screen.height) return; w = Screen.width; h = Screen.height; var a = UniversalRenderPipeline.asset; if (!a) return; if (Tier < 2) a.msaaSampleCount = 1;   /* SMAA and FXAA do the edges there; with MSAA a browser cannot copy the depth and draws everything twice */ float s = Mathf.Clamp(Mathf.Sqrt(MaxPixels[Tier] / Mathf.Max(1, (float)w * h)), .5f, 1) * (Tier == 0 ? relief : 1); if (Mathf.Abs(a.renderScale - s) > .01f) a.renderScale = s;
         }
         /// <summary>Automatic: watches the frame times and changes one tier at a time. What it settled on is remembered, so the next start begins there. Weak machines that cannot even do Low get fewer pixels.</summary>
         public void Tick(float dt)
