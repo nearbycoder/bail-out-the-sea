@@ -6,6 +6,7 @@
 set -euo pipefail
 R="$(cd "$(dirname "$0")/.." && pwd)"; VER=$(cat "$R"/unity/ProjectSettings/ProjectVersion.txt "$R"/game/ProjectSettings/ProjectVersion.txt "$R"/ProjectSettings/ProjectVersion.txt 2>/dev/null | awk '/m_EditorVersion:/{print $2; exit}' || true)
 D="${ANDROID_PLAYER:-$HOME/Unity/Hub/Editor/$VER/Editor/Data/PlaybackEngines/AndroidPlayer}"; export JAVA_HOME="$D/OpenJDK"; B=$(ls -d "$D"/SDK/build-tools/* | sort -V | tail -1)
+command -v java >/dev/null || export JAVA_HOME="${B%%/SDK/*}/OpenJDK" PATH="${B%%/SDK/*}/OpenJDK/bin:$PATH"   # apksigner wants Java: the one that came with Unity
 case "${1:-}" in
   key)
     S="${2:?slug}"; K="$HOME/idle8/keys/$S"; umask 077; mkdir -p "$K"
