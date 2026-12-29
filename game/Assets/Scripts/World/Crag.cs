@@ -11,7 +11,7 @@ namespace Bail
     public sealed class Crag
     {
         public enum Kind { Stack, Horn, Table, Mound, Arch }
-        public Vector3 Foot, Top; public float Wide; public int A, B; public GameObject Fine, Far;
+        public Vector3 Foot, Top; public float Wide; public int A, B, Own; public Kind Is => kind; public GameObject Fine, Far;
         readonly Kind kind; readonly Vector3[] path; readonly float[] rad; readonly Vector3 side; readonly int seed; readonly bool cap; readonly float dome, high; Terrain.V[] fine; int fineRows, fineCols;
 
         /// <summary>foot: on the ground, in the middle. top: height of the level top in the world. wide: metres across, half way up. span and yaw: for an arch, how far apart its feet are and which way it runs.</summary>

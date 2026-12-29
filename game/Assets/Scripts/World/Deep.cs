@@ -40,8 +40,11 @@ namespace Bail
         /// <summary>A rock in the station's frame whose top is at this height, whatever the bottom does there. free: moved out of anybody's workspace.</summary>
         Crag Rock_(Crag.Kind k, int s, float lx, float lz, float top, float wide, int seed, int a, int b, float yaw = 0, float span = 0, bool free = true)
         {
-            var p = Lay.At(s, lx, lz); if (free) foreach (var st in Map.Stations) { var d = new Vector2(p.x, p.z) - st.XZ; float need = 40 + wide * .62f; if (k != Crag.Kind.Arch && d.magnitude < need) { d = d.normalized * need; p = new Vector3(st.XZ.x + d.x, 0, st.XZ.y + d.y); } }
-            float g = 1e9f, q = wide * .45f; if (k == Crag.Kind.Arch) g = Map.Ground(p.x, p.z); else for (int i = 0; i < 5; i++) g = Mathf.Min(g, Map.Ground(p.x + (i == 1 ? q : i == 2 ? -q : 0), p.z + (i == 3 ? q : i == 4 ? -q : 0))); p.y = g - 2; var c = new Crag(k, p, top, wide, seed, Map.Stations[s].Yaw + yaw, span) { A = a, B = b }; crags.Add(c); if (k != Crag.Kind.Arch) for (int i = s - 1; i <= s + 1; i++) if (i >= 5 && i < 14) posts[i].Add(new Post { P = p, R = wide * .62f, H = top - p.y }); return c;
+            var p = Lay.At(s, lx, lz); if (free && k != Crag.Kind.Arch) for (int n = 0; n < 40; n++)
+            {   // out to the side until nobody's workspace is under its foot
+                bool clear = true; foreach (var st in Map.Stations) if ((new Vector2(p.x, p.z) - st.XZ).magnitude < 34 + wide * .95f) clear = false; if (clear) break; p.x += p.x >= Map.Mid(p.z) ? 3 : -3;
+            }
+            float g = 1e9f, q = wide * .45f; if (k == Crag.Kind.Arch) g = Map.Ground(p.x, p.z); else for (int i = 0; i < 5; i++) g = Mathf.Min(g, Map.Ground(p.x + (i == 1 ? q : i == 2 ? -q : 0), p.z + (i == 3 ? q : i == 4 ? -q : 0))); p.y = g - 2; var c = new Crag(k, p, top, wide, seed, Map.Stations[s].Yaw + yaw, span) { A = a, B = b, Own = s }; crags.Add(c); if (k != Crag.Kind.Arch) for (int i = s - 1; i <= s + 1; i++) if (i >= 5 && i < 14) posts[i].Add(new Post { P = p, R = wide * .62f, H = top - p.y }); return c;
         }
         void Giant_(string name, Vector3 p, Quaternion q, float s, int a, int b, Material m = null) => giants.Add(new Giant { Name = name, P = p, Q = q, S = Vector3.one * s, A = a, B = b, Mat = m });
         void Giant_(int s, string name, float lx, float lz, float y, float yaw, float scale, float roll, float pitch, int a, int b) { var p = Lay.At(s, lx, lz); p.y = y; Giant_(name, p, Lay.Face(s, yaw, roll, pitch), scale, a, b); }
@@ -250,12 +253,22 @@ namespace Bail
             now = s; foreach (var g in giants) { bool near = s >= g.A && s <= g.B; if (near && !g.Fine) want.Enqueue(g); else if (g.Fine && g.Far && g.Fine != g.Far) { g.Fine.SetActive(near); g.Far.SetActive(!near); } } foreach (var c in crags) { bool near = s >= c.A && s <= c.B; if (near && !c.Fine) wantRock.Enqueue(c); else if (c.Fine) { c.Fine.SetActive(near); c.Far?.SetActive(!near); } } life.Station(s);
         }
         readonly Queue<Giant> want = new();
+        /// <summary>A rock of the last place that would stand right on this one is not shown here.</summary>
+        void Clear()
+        {
+            var at = Map.Stations[Mathf.Max(0, now)].XZ; foreach (var c in crags)
+            {
+                float reach = c.Wide * (c.Is == Crag.Kind.Mound ? 1.25f : .95f); bool hide = c.Own != now && c.Is != Crag.Kind.Arch && (new Vector2(c.Foot.x, c.Foot.z) - at).magnitude < 28 + reach; bool fine = c.Fine && now >= c.A && now <= c.B;
+                if (c.Fine && c.Fine.activeSelf != (fine && !hide)) c.Fine.SetActive(fine && !hide); if (c.Far && c.Far.activeSelf != (!fine && !hide)) c.Far.SetActive(!fine && !hide);
+                if (!hide) continue; foreach (var g in giants) if ((new Vector2(g.P.x, g.P.z) - new Vector2(c.Foot.x, c.Foot.z)).sqrMagnitude < 40) { if (g.Fine) g.Fine.SetActive(false); if (g.Far) g.Far.SetActive(false); }
+            }
+        }
         public void Tick(float dt, Camera cam, Vector3 eye, float water)
         {
-            int n = game.Sim.S.People; if (n != folk) { folk = n; foreach (var h in homes) if (h.g) Kit.Paint(h.g, Town.Mat(h.people & 7, n >= h.people)); }
+            Clear(); int n = game.Sim.S.People; if (n != folk) { folk = n; foreach (var h in homes) if (h.g) Kit.Paint(h.g, Town.Mat(h.people & 7, n >= h.people)); }
             if (want.Count > 0) { var g = want.Dequeue(); if (!g.Fine && now >= g.A && now <= g.B) { var t = Put(g.Name, world.Root, g.P, g.Q, g.S, g.Mat); if (t) { g.Fine = t.gameObject; if (g.Far && g.Far != g.Fine) g.Far.SetActive(false); } } }
             for (int k = 0; k < 2 && wantRock.Count > 0; k++) { var c = wantRock.Dequeue(); if (c.Fine || now < c.A || now > c.B) continue; c.Fine = c.Show(true, world.Root, world.Terrain.Material); c.Far?.SetActive(false); }
-            for (int s = Mathf.Max(5, now - 1); s <= Mathf.Min(13, now + 1); s++) foreach (var f in fields[s]) f.Draw(cam); if (now >= 8) farField?.Draw(cam); life.Tick(dt, cam, eye, water);
+            for (int s = Mathf.Max(5, now is 9 or >= 12 ? now : now - 1); s <= Mathf.Min(13, now + 1); s++) foreach (var f in fields[s]) f.Draw(cam); if (now >= 8) farField?.Draw(cam); life.Tick(dt, cam, eye, water);
         }
         public bool Blocked(Vector3 p, float r)
         {
