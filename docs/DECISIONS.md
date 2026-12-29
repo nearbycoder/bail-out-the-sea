@@ -7,3 +7,8 @@
 - **One shader and one vertex format for everything solid**, colours in the vertices, 20 tileable materials baked in bloodshot. Small download, few draw calls, one look.
 - **Any orientation.** The work camera has a portrait and a landscape framing.
 - **Web build in DXT for computers and ASTC for phones**, from the shared kit's packer.
+- **Released late rather than broken.** The plan was 11:50 on 29 December. The browser build still drew every model as a dark shape then (a shader line WebGL refuses), so we went on past it.
+- **Moving on goes under water, through a short dip to dark.** The camera used to fly through the houses.
+- **Coarser versions of far models are made while the game loads**, not shipped: no download, and a third fewer triangles on browsers and phones. The near version is always the full one.
+- **Leaner sound in the browser and on phones**, full quality on computers.
+- **The trench may be dark, but never black.** The smokers were unreadable; the vents now light their walls. The moon's road on the water is bent down softly so that it never burns out to white.
