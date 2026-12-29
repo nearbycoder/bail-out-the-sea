@@ -120,7 +120,9 @@ namespace Bail
         // ------------------------------------------------------------------ hearing
         static readonly Dictionary<string, string> words = new() { { "gull", "[ a gull, unimpressed ]" }, { "bell", "[ a bell, some way off ]" }, { "squall", "[ wind, then a great deal of water ]" }, { "whale", "[ the whale, somewhere below ]" }, { "beam", "[ sunlight, humming ]" }, { "wake", "[ a lamp wakes up ]" }, { "surge", "[ the whole sea, coming back ]" }, { "rumble", "[ something large, moving ]" }, { "heave", "[ the chain takes the strain ]" }, { "moonbeat", "[ the moon pulls ]" }, { "plug", "[ the biggest bath in the world, emptying ]" }, { "whirl", "[ the last of it, going round ]" } }; string lastHeard; float heardAt = -99;
         void Heard(string n, Vector3 p) { if (n == null || !G.Set.Captions || page != null || title.Up || !words.TryGetValue(n, out var w)) return; float t = Time.unscaledTime; if (n == lastHeard && t - heardAt < 25 || t - heardAt < 4) return; lastHeard = n; heardAt = t; Caption(w); }
-        void Say(string text, Vector3 at, float seconds) { if (Hidden || title.Up) return; Bubble b = bubbles[0]; foreach (var x in bubbles) if (x.T <= 0) { b = x; break; } else if (x.T < b.T) b = x; b.Say(text, at, Mathf.Max(seconds, 1.2f + text.Length * .045f)); }
+        /// <summary>In the shop you hear only who stands in it.</summary>
+        internal bool Outside(Vector3 at) => G.Cam.Now == CameraRig.Shot.Shop && (at - G.Cam.Cam.transform.position).sqrMagnitude > 36;
+        void Say(string text, Vector3 at, float seconds) { if (Hidden || title.Up) return; if (Outside(at)) return; Bubble b = bubbles[0]; foreach (var x in bubbles) if (x.T <= 0) { b = x; break; } else if (x.T < b.T) b = x; b.Say(text, at, Mathf.Max(seconds, 1.2f + text.Length * .045f)); }
         void FirstScoop() { if (started) return; started = true; title.Sink(); }
         void Caught(Catch c, Vector3 at) { FirstScoop(); if (!c.Missed) good = true; idle = 0; }
         public void On(in Rules.Event e)
@@ -178,7 +180,7 @@ namespace Bail
         public readonly VisualElement Box; readonly Label l; public float T; Vector3 at; float age;
         public Bubble() { Box = new VisualElement().Dead().Cls("abs"); Box.style.maxWidth = 250; Box.style.paddingLeft = Box.style.paddingRight = 15; Box.style.paddingTop = 8; Box.style.paddingBottom = 17; Box.Add(new Pic((p, w, h) => { h -= 9; Ink.Fill(p, Ink.Deep.A(.3f), 2, 3, w - 2, h - 1, 9); p.fillColor = Ink.Paper; Ink.Rect(p, 0, 0, w - 2, h - 2, 9); p.Fill(); p.BeginPath(); p.MoveTo(new(w * .4f, h - 3)); p.LineTo(new(w * .47f, h + 8)); p.LineTo(new(w * .54f, h - 3)); p.ClosePath(); p.Fill(); }).Cls("fill")); l = Ink.Text("", "f-body center"); Box.Add(l); Box.See(false); }
         public void Say(string s, Vector3 p, float sec) { l.text = s; at = p; T = sec; age = 0; Box.See(true); Box.style.opacity = 0; }
-        public void Tick(Hud u, float dt) { T -= dt; age += dt; if (T <= 0 || !u.Spot(at, out var s)) { Box.See(false); if (T > 0) T = 0; return; } float w = Box.resolvedStyle.width, h = Box.resolvedStyle.height; if (float.IsNaN(w)) return; float x = Mathf.Clamp(s.x - w * .47f, u.InL + 66, u.W - w - 10), y = Mathf.Clamp(s.y - h, u.InT + 70, u.H - h - 90); Box.style.translate = new Translate(x, y); Box.style.opacity = Mathf.Min(1, age * 8) * Mathf.Clamp01(T * 4); }
+        public void Tick(Hud u, float dt) { T -= dt; age += dt; if (T <= 0 || u.Outside(at) || !u.Spot(at, out var s)) { Box.See(false); if (T > 0) T = 0; return; } float w = Box.resolvedStyle.width, h = Box.resolvedStyle.height; if (float.IsNaN(w)) return; float x = Mathf.Clamp(s.x - w * .47f, u.InL + 66, u.W - w - 10), y = Mathf.Clamp(s.y - h, u.InT + 70, u.H - h - 90); Box.style.translate = new Translate(x, y); Box.style.opacity = Mathf.Min(1, age * 8) * Mathf.Clamp01(T * 4); }
     }
 
     /// <summary>One tool on the bar, with its charge running round the rim.</summary>

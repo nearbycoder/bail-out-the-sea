@@ -129,7 +129,8 @@ namespace Bail
         }
 
         public override void Tick(float dt)
-        {
+        { { var eye = G.Cam.Cam.transform; G.Env.Lamp(eye.position + eye.up * .9f + eye.forward * .4f - eye.right * .8f, 15, new Color(1, .84f, .62f) * 2.4f); G.Env.LampAim(eye.forward, 0); }   // the shop's own light, whatever the day does outside
+           
             var C = G.Ctl; if (!tide && tabs.Count > 0 && (C.Next || C.Prev)) { int d = C.Next ? 1 : 3; for (int i = 0; i < 4; i++) { tab = (tab + d) % 4; if (tabs[tab].style.display != DisplayStyle.None) break; } at = 0; sel = null; Bus.Ui?.Invoke("page"); Fill(); if (U.Root.ClassListContains("nav")) First()?.Focus(); }
             bool pad = C.ActHeld && buy.focusController?.focusedElement == buy; if ((down || pad) && Repeats) { hold += dt; if (hold > .4f && (rate -= dt) <= 0) { rate = Mathf.Lerp(.16f, .035f, Mathf.Clamp01((hold - .4f) / 2.5f)); if (Sel?.Look == Look.Affordable) { repeated = true; Buy(); } } bar.MarkDirtyRepaint(); } else if (hold > 0) { hold = 0; bar.MarkDirtyRepaint(); }
             if ((slow -= dt) <= 0) { slow = .2f; Mark(); Tell(); if (again) { again = false; var g = Sel; if (g != null && g.M == null && g.U.Max == 1) { } } } float t = Time.unscaledTime;
