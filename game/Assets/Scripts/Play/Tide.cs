@@ -58,7 +58,7 @@ namespace Bail
         }
         void Wrack(float dt)
         {
-            if (wrackT < 0) return; wrackT += dt; float gone = Bits.Ease((wrackT - 16) / 5); for (int i = 0; i < wrack.Count; i++) { float s = Time.time + i * 1.3f; var p = wrackAt[i]; var w = g.Work.Root.TransformPoint(p); wrack[i].localPosition = p + new Vector3(Mathf.Sin(s * .3f) * .4f, g.Sea.Wave(w.x, w.z) - .12f - gone * 2.5f + Mathf.Sin(s * 1.4f) * .06f, 0); wrack[i].localRotation = Quaternion.Euler(Mathf.Sin(s) * 14, i * 61 + s * 4, Mathf.Cos(s * .8f) * 14); if (wrackT < 6 && Random.value < dt * .8f) g.Fx.Sparkle(w + Vector3.up * .5f, 4, new Color(1, .9f, .6f)); }
+            if (wrackT < 0) return; wrackT += dt; float gone = Bits.Ease((wrackT - 16) / 5); for (int i = 0; i < wrack.Count; i++) { float s = Time.time + i * 1.3f; var p = wrackAt[i]; var w = g.Work.Root.TransformPoint(p); wrack[i].localPosition = p + new Vector3(Mathf.Sin(s * .3f) * .4f, Bits.Bob(g, w) - .12f - gone * 2.5f + Mathf.Sin(s * 1.4f) * .06f, 0); wrack[i].localRotation = Quaternion.Euler(Mathf.Sin(s) * 14, i * 61 + s * 4, Mathf.Cos(s * .8f) * 14); if (wrackT < 6 && Random.value < dt * .8f) g.Fx.Sparkle(w + Vector3.up * .5f, 4, new Color(1, .9f, .6f)); }
             if (wrackT > 22) { foreach (var w in wrack) if (w) Object.Destroy(w.gameObject); wrack.Clear(); wrackT = -1; }
         }
         // ---- racing back down through water you know

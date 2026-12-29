@@ -1,0 +1,92 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Unity.Profiling;
+using UnityEngine;
+using Bail.Rules;
+
+namespace Bail
+{
+    /// <summary>
+    /// The test commands that look for faults instead of taking pictures:
+    ///   restart (save, load the scene again, go on with the script)   wipe (the same, from an empty save)   spoil main|bak|both|cut (damage the test save)   gone 3600 (as if away for that many seconds)
+    ///   tier (what the automatic quality thinks)   focus off|on   rush 40 .1 (jump between stations)   resize 20 .1 (many window sizes)   heap (memory and what lives)   sound (what plays)   pages (opens every page)   again (the moon puts the plug back)   skip (credits)
+    ///   press .5 .8   glide .75 .45 .4   release (a drag in three steps)
+    /// </summary>
+    public sealed partial class Driver
+    {
+        static string rest; string left = ""; static bool spoilt; /// <summary>True after `restart`: the game must read the save like a real one.</summary>
+        public static bool Resumed => rest != null;
+        static readonly string[] Pages = { "menu", "shop", "keepsakes", "letters", "finds", "map", "tide", "sluice", "away", "stats", "settings", "lab", "controls", "save", "credits" };
+
+        IEnumerator FirstPicture()
+        {
+            yield return new WaitForEndOfFrame(); yield return null; if (rest == null) Say($"first picture {Time.realtimeSinceStartup:0.00} s after the start"); float t = Time.realtimeSinceStartup; while (G.World.Ready < 1 && Time.realtimeSinceStartup - t < 20) yield return null; if (rest == null) Say($"world ready {Time.realtimeSinceStartup:0.00} s after the start, tier {QualitySettings.GetQualityLevel()}");
+        }
+        IEnumerator Extra(string[] a, string x, string y)
+        {
+            switch (a[0])
+            {
+                case "pair": return Pair(x, int.Parse(y));   // pair <name> <technique 0-11>: <name>-on and <name>-off of the same moment
+                case "restart": return Again(false); case "wipe": return Again(true);
+                case "spoil": return Now(() => Spoil(x)); case "gone": return Now(() => { var w = G.Sim.CatchUp(Saves.Now + F(x)); Saves.Pending = w; Say(w == null ? "gone: nothing" : $"gone {w.Seconds:0} credited {w.Credited:0} metres {w.Metres:0.0} coin {Fmt.Coin(w.Coin)} picks {string.Join(",", w.Picks)}"); });
+                case "focus": return Now(() => G.SendMessage("OnApplicationFocus", x != "off"));
+                case "rush": return Rush(x == "" ? 40 : int.Parse(x), y == "" ? .1f : F(y)); case "resize": return Resize(x == "" ? 12 : int.Parse(x), y == "" ? .15f : F(y));
+                case "tier": return Now(() => { var q = G.Env.Tiers; Say($"tier {q.Tier} auto {q.Auto} mean {q.Mean:0.0} ms relief {q.Relief:0.00} scale {UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset.renderScale:0.00} level {QualitySettings.GetQualityLevel()}"); });
+                case "heap": return Now(() => Heap(x)); case "sound": return Now(() => Say("sound " + G.Sound.Report())); case "pages": return AllPages(x == "shot");
+                case "press": return Now(() => { Faking = true; if (x != "") Pointer = Px(x, y); Press = true; }); case "release": return Now(() => Press = false); case "glide": return Glide(Px(x, y), a.Length > 3 ? F(a[3]) : .3f);   // a drag in pieces, so that pictures can be taken while the button is down
+                case "again": return Now(() => { G.Ui.Close(); G.Ending.Again(); }); case "skip": return Now(() => G.Ending.SkipCredits());
+            }
+            return null;
+        }
+        static IEnumerator Glide(Vector2 q, float secs) { var p = Pointer; for (float t = 0; t < secs; t += Time.deltaTime) { float k = Mathf.Clamp01(t / secs); Pointer = Vector2.Lerp(p, q, k * k * (3 - 2 * k)); yield return null; } Pointer = q; yield return null; }
+        static IEnumerator Now(Action f) { f(); yield return null; }
+        IEnumerator Again(bool wipe)
+        {
+            if (wipe) Saves.Wipe(); else if (!spoilt) Saves.Write(G.Sim); spoilt = false; rest = left; Saves.Restart(); Say($"restart {(wipe ? "wiped" : "saved")}"); while (true) yield return null;
+        }
+        static void Spoil(string what)
+        {
+            foreach (var n in what == "both" ? new[] { "test.sav", "test.bak" } : new[] { what == "bak" ? "test.bak" : "test.sav" })
+            {
+                var p = Path.Combine(Application.persistentDataPath, n); if (!File.Exists(p)) { Say("spoil: no " + n); continue; } var t = File.ReadAllText(p); File.WriteAllText(p, what == "cut" ? t[..(t.Length / 2)] : t[..20] + "??" + t[40..]); Say("spoiled " + n);
+            }
+            spoilt = true;   // `restart` must not write over it
+        }
+        IEnumerator Rush(int n, float gap)
+        {
+            var r = new System.Random(5); float worst = 0; for (int i = 0; i < n; i++) { int s = r.Next(14); var m = Map.Stations[s]; Jump(m.From + (m.To - m.From) * r.NextDouble()); for (float t = 0; t < gap; t += Time.unscaledDeltaTime) { yield return null; worst = Mathf.Max(worst, Time.unscaledDeltaTime); } } Say($"rush {n} jumps, worst frame {worst * 1000:0} ms, station {G.Sim.S.Station} world {G.World.Now}");
+        }
+        IEnumerator Resize(int n, float gap)
+        {
+            int w = Screen.width, h = Screen.height; var sizes = new[] { (1920, 1080), (390, 844), (844, 390), (640, 360), (1024, 768), (2560, 1080), (320, 320), (1080, 1920) };
+            for (int i = 0; i < n; i++) { var (a, b) = sizes[i % sizes.Length]; Screen.SetResolution(a, b, false); for (float t = 0; t < gap; t += Time.unscaledDeltaTime) yield return null; Say($"resize asked {a}x{b} got {Screen.width}x{Screen.height}"); } Screen.SetResolution(w, h, false); yield return new WaitForSecondsRealtime(.4f); Say($"resize back {Screen.width}x{Screen.height}");
+        }
+        IEnumerator AllPages(bool shots)
+        {
+            foreach (var p in Pages) { int e = errors; G.Ui.Open(p); yield return new WaitForSecondsRealtime(shots ? .7f : .25f); if (shots) yield return Shot("page_" + p); if (errors > e) Say("page " + p + " made errors"); } G.Ui.Close(); yield return new WaitForSecondsRealtime(.4f);
+        }
+        static void Heap(string label)
+        {
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); string rss = ""; try { foreach (var l in File.ReadLines("/proc/self/status")) if (l.StartsWith("VmRSS")) rss = " process " + long.Parse(new string(l.Where(char.IsDigit).ToArray())) / 1024 + " MB"; } catch { }
+            int N<T>() where T : UnityEngine.Object => Resources.FindObjectsOfTypeAll<T>().Length;
+            Say($"heap {label} managed {GC.GetTotalMemory(true) / 1048576f:0.0} MB engine {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB graphics {UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576} MB{rss} objects {N<GameObject>()} meshes {N<Mesh>()} materials {N<Material>()} textures {N<Texture>()} clips {N<AudioClip>()} sources {N<AudioSource>()}");
+        }
+
+        // what the processor and the graphics card each needed, and how much was drawn, during `perf`
+        readonly FrameTiming[] ft = new FrameTiming[1]; readonly List<double> cpu = new(), gpu = new(); ProfilerRecorder calls, tris, passes; bool counting;
+        void Clock()
+        {
+            if (!counting) { counting = true; if (G.Cost != null) Array.Clear(G.Cost, 0, G.Cost.Length); G.CostFrames = 0; drawn = 0; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += DrawBegin; UnityEngine.Rendering.RenderPipelineManager.endContextRendering += DrawEnd; gc = GC.GetAllocatedBytesForCurrentThread(); cpu.Clear(); gpu.Clear(); calls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"); tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"); passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count"); }
+            FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, ft) > 0) { if (ft[0].cpuMainThreadFrameTime > 0) cpu.Add(ft[0].cpuMainThreadFrameTime); if (ft[0].gpuFrameTime > 0) gpu.Add(ft[0].gpuFrameTime); }
+        }
+        double drawn; long drawAt, gc; void DrawBegin(UnityEngine.Rendering.ScriptableRenderContext _, List<Camera> c) => drawAt = System.Diagnostics.Stopwatch.GetTimestamp(); void DrawEnd(UnityEngine.Rendering.ScriptableRenderContext _, List<Camera> c) => drawn += (System.Diagnostics.Stopwatch.GetTimestamp() - drawAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        string Clocks()
+        {
+            counting = false; string s = ""; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= DrawBegin; UnityEngine.Rendering.RenderPipelineManager.endContextRendering -= DrawEnd; int frames = Mathf.Max(1, G.CostFrames);
+            if (G.Cost != null) { s += $" parts {G.Cost.Sum() / frames:0.0} ms (" + string.Join(" ", Enumerable.Range(0, G.Cost.Length).OrderByDescending(i => G.Cost[i]).Take(6).Select(i => $"{G.CostName(i)} {G.Cost[i] / frames:0.00}")) + $") pipeline {drawn / frames:0.0} ms garbage {(GC.GetAllocatedBytesForCurrentThread() - gc) / 1024f / frames:0.0} KB"; } double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; } if (cpu.Count > 0) s += $" main thread {Mid(cpu):0.0} ms"; if (gpu.Count > 0) s += $" card {Mid(gpu):0.0} ms"; if (calls.Valid && calls.LastValue > 0) s += $" draws {calls.LastValue} passes {passes.LastValue} triangles {tris.LastValue / 1000}k"; calls.Dispose(); tris.Dispose(); passes.Dispose(); return s;
+        }
+    }
+}

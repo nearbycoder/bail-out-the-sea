@@ -36,8 +36,10 @@ namespace Bail
             var o = new GameObject("Sea") { layer = Mirror.WaterLayer }; grid = o.transform; o.AddComponent<MeshFilter>().sharedMesh = mesh; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = true; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; o.AddComponent<Late>().Sea = this;
             for (int i = 0; i < Waves; i++) phase[i] = i * 1.7; mirror = new Mirror(); pass = new Pass(); RenderPipelineManager.beginCameraRendering += Enqueue;
             var refs = Refs.I; Shader.SetGlobalTexture(Id.N, refs.WaterN ? refs.WaterN : WaterArt.Ripples()); Shader.SetGlobalTexture(Id.Foam, refs.Foam ? refs.Foam : WaterArt.Lace()); Shader.SetGlobalTexture(Id.Scene, Texture2D.grayTexture);
-            WaterBlob.Begin(this); Push();
+            WaterBlob.Begin(this); Tune(); Push();
         }
+        /// <summary>For trying things out without a build: tools/shot.sh "..." -sea 1,1,1,1,1,1,1,1 (see _TuneA and _TuneB in Sea.shader).</summary>
+        void Tune() { if (!Driver.Wanted) return; var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-sea"); if (i < 0 || i + 1 >= a.Length) return; var q = Array.ConvertAll(a[i + 1].Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)); if (q.Length < 8) return; mat.SetVector("_TuneA", new Vector4(q[0], q[1], q[2], q[3])); mat.SetVector("_TuneB", new Vector4(q[4], q[5], q[6], q[7])); }
         void End() { RenderPipelineManager.beginCameraRendering -= Enqueue; mirror?.Dispose(); pass?.Dispose(); }
         void Enqueue(ScriptableRenderContext _, Camera c) { if (c.cameraType is CameraType.Preview or CameraType.Reflection || c.targetTexture && c.name == "Mirror") return; var d = c.GetUniversalAdditionalCameraData(); if (d && d.renderType == CameraRenderType.Base) d.scriptableRenderer?.EnqueuePass(pass); }
 
@@ -58,7 +60,7 @@ namespace Bail
         void Push()
         {
             for (int i = 0; i < Waves; i++) { var d = new Vector2(W[i, 0], W[i, 1]).normalized; wvA[i] = new Vector4(d.x, d.y, Tau / W[i, 2], W[i, 3]); wvB[i] = new Vector4((float)phase[i], W[i, 4], 0, 0); }
-            int n = 0; for (int i = 0; i < MaxHulls; i++) { var t = hull[i]; if (!t || !t.gameObject.activeInHierarchy) continue; var p = t.position; var a = t.right; var f = new Vector2(a.x, a.z).normalized; hullA[n] = new Vector4(p.x, p.z, f.x, f.y); hullB[n++] = hullSize[i]; }
+            int n = 0; for (int i = 0; i < MaxHulls; i++) { var t = hull[i]; if (!t || !t.gameObject.activeInHierarchy) continue; var p = t.position; var a = t.right; var f = new Vector2(a.x, a.z).normalized; hullA[n] = new Vector4(p.x, p.z, f.x, f.y); var s = hullSize[i]; hullB[n++] = new Vector4(s.x, s.y, s.z, p.y); }
             Shader.SetGlobalVectorArray(Id.WvA, wvA); Shader.SetGlobalVectorArray(Id.WvB, wvB); Shader.SetGlobalVector(Id.SeaC, new Vector4(calm.x, calm.y, .34f, chop)); Shader.SetGlobalVector(Id.Surge, new Vector4(surgeZ, surgeH, 17, swell)); Shader.SetGlobalVector(Id.WhirlA, whirlA); Shader.SetGlobalVector(Id.WhirlB, whirlB);
             Shader.SetGlobalVectorArray(Id.Rip, ring); Shader.SetGlobalFloat(Id.RipN, rings); Shader.SetGlobalFloat(Id.T, (float)(time % 3600)); Shader.SetGlobalVectorArray(Id.HullA, hullA); Shader.SetGlobalVectorArray(Id.HullB, hullB); Shader.SetGlobalFloat(Id.HullN, n);
         }
@@ -70,7 +72,7 @@ namespace Bail
             if (!eye || !eye.isActiveAndEnabled) { eye = Camera.main; if (!eye) return; var d = eye.GetUniversalAdditionalCameraData(); d.requiresColorOption = CameraOverrideOption.On; d.requiresDepthOption = CameraOverrideOption.On; }
             var p = eye.transform.position; var f = eye.transform.forward; float y = g.Env.WaterY, up = Mathf.Max(0, p.y - y); var fl = new Vector2(f.x, f.z); float ahead = Mathf.Min(11, up * 1.6f + 3); var c = new Vector2(p.x, p.z) + fl * ahead; const float snap = .22f;
             grid.position = new Vector3(Mathf.Round(c.x / snap) * snap, y, Mathf.Round(c.y / snap) * snap);
-            int q = g.Set.Quality < 0 ? 2 : g.Set.Quality; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .8f; mirror.Frame(eye, y, size, q >= 3); WaterBlob.DrawAll();
+            int q = g.Env.Tier; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .8f; mirror.Frame(eye, y, size, q >= 3); WaterBlob.DrawAll();
         }
 
         /// <summary>Surface height with waves, in world y.</summary>

@@ -33,7 +33,8 @@ namespace Bail
         /// <summary>Call after the eye has moved. size: 0 = no mirror, .5 = half the screen.</summary>
         public void Frame(Camera eye, float waterY, float size, bool shadows)
         {
-            var p = eye.transform.position; bool on = size > .01f && p.y > waterY + .03f; cam.enabled = on; Shader.SetGlobalFloat(OnId, on ? 1 : 0); if (!on) return; data.renderShadows = shadows;
+            var p = eye.transform.position; float ty = Mathf.Tan(eye.fieldOfView * .5f * Mathf.Deg2Rad), low = eye.transform.forward.y - ty * Mathf.Abs(eye.transform.up.y) - ty * eye.aspect * Mathf.Abs(eye.transform.right.y);   // the lowest corner of the picture: if even that looks over the water there is nothing to reflect (and no way to cut the picture off at the surface: Unity complains)
+            bool on = size > .01f && p.y > waterY + .3f && low * eye.farClipPlane < waterY - p.y - 5; cam.enabled = on; Shader.SetGlobalFloat(OnId, on ? 1 : 0); if (!on) return; data.renderShadows = shadows;
             int w = Mathf.Clamp(Mathf.RoundToInt(eye.pixelWidth * size), 64, 2048), h = Mathf.Clamp(Mathf.RoundToInt(eye.pixelHeight * size), 64, 2048);
             if (!rt || Mathf.Abs(rt.width - w) > 1 || Mathf.Abs(rt.height - h) > 1)
             {

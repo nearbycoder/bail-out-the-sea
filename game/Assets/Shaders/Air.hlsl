@@ -16,6 +16,7 @@ float4 _Lab0, _Lab1, _Lab2;           // the twelve switches, 1 = on
 float4 _Zenith, _Horizon, _SkyGlow, _GroundCol, _CloudCol, _CloudDark; // the sky of the moment
 float4 _SkyP;                         // x stars, y cloud cover, z sun disc size, w cloud drift time
 float4 _FogP;                         // x density per metre at the water, y fall-off with height (1/m), z strength of the shafts, w mist banks
+float4 _AirP, _AirQ;                  // P: x clear air before the haze begins (m), y most haze there can be, z how much the sun comes in streaks, w how much the lamp lights the air. Q: x wide glow round the sun, y light from everywhere, z how fast the sky darkens upwards
 float4 _WaterDeep, _WaterAbs;         // colour of deep water; absorption per metre (rgb), a: strength of caustics
 #define GLIMS 6
 float4 _Glim[GLIMS], _GlimCol[GLIMS]; // small lights: xyz + range, linear rgb. Unused ones have range 0
@@ -46,8 +47,8 @@ float4 NoiseAt(float3 p, float k, float dist) { return SAMPLE_TEXTURE2D_LOD(_Noi
 float3 SkyBase(float3 d)
 {
     float h = saturate(d.y), s = saturate(dot(d, _SunDir.xyz)), low = exp(-abs(d.y)*5.5);
-    float3 c = lerp(_Horizon.rgb, _Zenith.rgb, pow(h, .48));
-    c += _SkyGlow.rgb*(pow(s, 6)*.55*(.3+.7*low)+pow(s, 48)*.8);
+    float3 c = lerp(_Horizon.rgb, _Zenith.rgb, pow(h, _AirQ.z));
+    c += _SkyGlow.rgb*(pow(s, 9)*_AirQ.x*(.25+.75*low)+pow(s, 90)*.6);
     return lerp(c, _GroundCol.rgb, smoothstep(0, -.3, d.y));
 }
 /// Light from everywhere, by the way a surface faces: sky from above, haze from the sides, ground or water from below.
@@ -55,7 +56,7 @@ half3 Ambient(half3 n)
 {
     half3 side = _Horizon.rgb*.55+_SkyGlow.rgb*.12*saturate(dot(n.xz, _SunDir.xz)*.5+.5);
     half3 up = _Zenith.rgb*.95+_Horizon.rgb*.25; half3 c = lerp(side, up, saturate(n.y));
-    return lerp(c, _GroundCol.rgb*.8+_SunCol.rgb*.03, saturate(-n.y));
+    return lerp(c, _GroundCol.rgb*.8+_SunCol.rgb*.03, saturate(-n.y))*_AirQ.y;
 }
 
 // ---------- air ----------
@@ -64,11 +65,17 @@ float FogAmount(float3 ws)
 {
     float3 v = ws-_WorldSpaceCameraPos; float len = length(v), k = _FogP.y, y0 = max(_WorldSpaceCameraPos.y-_WaterY, 0)*k, dy = v.y*k;
     float od = _FogP.x*len*exp(-y0)*(abs(dy) > .001 ? (1-exp(-dy))/dy : 1);
-    return (1-exp(-max(od, 0)))*LAB_FOG;
+    od *= saturate(1-_AirP.x/max(len, 1)); // the first stretch is clear: what is near keeps its blacks
+    return (1-exp(-max(od, 0)))*_AirP.y*LAB_FOG;
 }
-float3 FogColour(float3 d) { return lerp(_FogCol.rgb, SkyBase(normalize(float3(d.x, max(d.y*.4, .02), d.z))), _FogCol.a); }
+/// The colour of the far haze: its own, a share of the sky's, and a little warmth in a small area round the sun.
+float3 FogColour(float3 d)
+{
+    float s = saturate(dot(normalize(d.xz+1e-4), normalize(_SunDir.xz+1e-4))); s *= s; s *= s; float h = saturate(d.y*.4);
+    return lerp(_FogCol.rgb, lerp(_Horizon.rgb, _Zenith.rgb, pow(h, _AirQ.z)), _FogCol.a)+_SkyGlow.rgb*s*s*_AirQ.x*.35*exp(-abs(d.y)*5);
+}
 /// Distance and height fog. Call last, on everything opaque and transparent above the water.
-float3 Fog(float3 col, float3 ws) { return lerp(col, FogColour(normalize(ws-_WorldSpaceCameraPos)), min(FogAmount(ws), .97)); }
+float3 Fog(float3 col, float3 ws) { return lerp(col, FogColour(normalize(ws-_WorldSpaceCameraPos)), FogAmount(ws)); }
 
 // ---------- water ----------
 /// What is left of sunlight at a depth under the surface: red goes first.

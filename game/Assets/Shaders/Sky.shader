@@ -37,10 +37,10 @@ Shader "Bail/Sky"
                 {
                     float cover = _SkyP.y, k = 1/(d.y+.09); float2 p = d.xz*k*.62; float far = saturate(d.y*5); float2 to = _SunDir.xz*.20/max(_SunDir.y+.25, .3);
                     // high thin streaks
-                    { float2 u = p*float2(.35, .9)+t*.35; float w = Deck(mul(float2x2(.94, .34, -.34, .94), u), far); w = smoothstep(.50, .74, w+cover*.10)*.5; float3 col = lerp(_CloudCol.rgb, _SkyGlow.rgb*1.3+_CloudCol.rgb*.4, pow(s, 3)*.6); c = lerp(c, col, w*smoothstep(.02, .25, d.y)*.75*saturate(cover*3)); }
+                    { float2 u = p*float2(.35, .9)+t*.35; float w = Deck(mul(float2x2(.94, .34, -.34, .94), u), far); w = smoothstep(.50, .74, w+cover*.10)*.5; float3 col = lerp(_CloudCol.rgb, _SkyGlow.rgb*.8+_CloudCol.rgb*.4, pow(s, 5)*.6); c = lerp(c, col, w*smoothstep(.02, .25, d.y)*.75*saturate(cover*3)); }
                     // the main deck: thickness, and thickness a step towards the sun, make light and shade
                     { float2 u = p+t; float n = Deck(u, far), m = Deck(u+to, far); float edge = lerp(.70, .43, cover), w = smoothstep(edge, edge+.16, n); float lit = saturate(.5+(n-m)*3.2), thick = smoothstep(edge+.05, edge+.34, n); lit = smoothstep(.18, .86, lit*(1-thick*.45));
-                      float3 col = lerp(_CloudDark.rgb, _CloudCol.rgb, lit); float rim = (1-thick)*w; col += _SunCol.rgb*(pow(s, 9)*.55*rim+pow(s, 60)*.7*rim)+_SkyGlow.rgb*pow(s, 4)*.35; col = lerp(SkyBase(d)*.9+_Horizon.rgb*.1, col, smoothstep(.0, .22, d.y)*.9+.1*smoothstep(0, .05, d.y)); c = lerp(c, col, w*smoothstep(.004, .06, d.y)*saturate(cover*6)); }
+                      float3 col = lerp(_CloudDark.rgb, _CloudCol.rgb, lit); float rim = (1-thick)*w; col += _SunCol.rgb*(pow(s, 14)*.20*rim+pow(s, 90)*.5*rim)+_SkyGlow.rgb*pow(s, 8)*.18; col = lerp(SkyBase(d)*.9+_Horizon.rgb*.1, col, smoothstep(.0, .22, d.y)*.9+.1*smoothstep(0, .05, d.y)); c = lerp(c, col, w*smoothstep(.004, .06, d.y)*saturate(cover*6)); }
                 }
                 // the far haze sits on the horizon in the colour of the fog
                 float hz = exp(-max(d.y, 0)*9)*LAB_FOG; c = lerp(c, FogColour(d), hz*.55);

@@ -12,6 +12,7 @@ Q=(); HERE=0; SET=1; W=""; ARGS=("$@"); for a in "$@"; do case "$a" in --quick|-
 twin() {        # a copy of the project for one group of targets, brought up to date
   [ $HERE = 1 ] && { echo "$PROJ"; return; }; local d="$ROOT/build/twin/$1"
   if [ ! -d "$d/Library" ]; then mkdir -p "$d"; [ -d "$PROJ/Library" ] && { rm -rf "$d/Library.new"; cp -a --reflink=auto "$PROJ/Library" "$d/Library.new" 2>/dev/null; rm -rf "$d"/Library.new/{MSBuild,Bee,ArtifactDB-lock,SourceAssetDB-lock}; mv "$d/Library.new" "$d/Library"; }; fi
+  for i in $(seq 1 40); do "$T/check.sh" >/dev/null 2>&1 && break; sleep 8; done   # never copy a half-written edit
   rsync -a --delete --exclude /Library --exclude /Temp --exclude /Logs --exclude /UserSettings --exclude /obj --exclude /build --exclude /.git --exclude '*.csproj' --exclude '*.slnx' --exclude /NuGet.config --exclude /global.json "$PROJ/" "$d/" >&2; echo "$d"
 }
 go() {          # group, method, build target, more arguments

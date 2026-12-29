@@ -19,13 +19,13 @@ namespace Bail
         const int Voices = 26; const float Merge = .04f;
         readonly Dictionary<string, Bank> banks = new(); readonly List<Voice> pool = new(Voices); readonly System.Random dice = new(29);
         Game g; Transform root; AudioListener ear; float clock, fillLast; Ending.Part act; int clean; bool awake; float gain = 1;
-        public Score Score; public Ambience Air;
+        static GameObject last; public Score Score; public Ambience Air; readonly HashSet<string> unknown = new();
         /// <summary>How loud music and textures are right now, 0..1, after ducking.</summary>
         public float Ducked { get; private set; } = 1; float duckTo = 1, duckLeft;
 
         public void Begin(Game game)
         {
-            g = game; root = new GameObject("Sound").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
+            g = game; if (last) UnityEngine.Object.Destroy(last); root = new GameObject("Sound").transform; last = root.gameObject; UnityEngine.Object.DontDestroyOnLoad(last);   // after an import or a reset the old music must not play on under the new
             foreach (var c in Resources.LoadAll<AudioClip>("Audio/Fx")) Add(c);
             foreach (var b in banks.Values) b.Spec = SpecOf(b.Name);
             for (int i = 0; i < Voices; i++) { var o = new GameObject("voice"); o.transform.SetParent(root, false); var s = o.AddComponent<AudioSource>(); s.playOnAwake = false; s.dopplerLevel = 0; s.rolloffMode = AudioRolloffMode.Logarithmic; s.maxDistance = 260; s.spread = 50; pool.Add(new Voice { Src = s, T = o.transform }); }
@@ -83,7 +83,7 @@ namespace Bail
         public void At(string name, Vector3 p, float vol = 1, float pitch = 1) => Fire(name, p, true, vol, pitch);
         void Fire(string name, Vector3 p, bool space, float vol, float pitch)
         {
-            if (g == null || gain <= 0 || vol <= .001f) return; var b = Find(ref name, out int pick); if (b == null || b.Clips.Length == 0) return;
+            if (g == null || gain <= 0 || vol <= .001f) return; var b = Find(ref name, out int pick); if (b == null || b.Clips.Length == 0) { if (unknown.Add(name ?? "")) Debug.LogWarning("Sound: nothing is called " + name); return; }
             if (clock - b.At < b.Spec.Gap) { var w = b.Newest; if (w != null && w.Bank == b && w.Src.isPlaying) { w.Vol = Mathf.Min(w.Vol + vol * .25f, 1.35f); w.Src.volume = Mathf.Min(1, w.Vol * b.Spec.Vol * gain); } return; }
             Voice free = null, oldest = null, weakest = null; int live = 0;
             for (int i = 0; i < pool.Count; i++)
@@ -192,6 +192,10 @@ namespace Bail
             if (end != act) { act = end; if (end == Ending.Part.Climb) Score.Credits(); else if (end == Ending.Part.Quiet || end == Ending.Part.Bucket) Score.Silence(); }
             float fx = gain * Ducked, mu = Mathf.Clamp01(g.Set.Music) * Ducked; Air.Tick(dt, fx); Score.Tick(dt, mu, Air.Activity);
         }
+        /// <summary>For tests: the music, the textures and the short sounds of this moment, and how loud it all comes out of the listener.</summary>
+        public string Report() { int n = 0; var s = new HashSet<string>(); foreach (var v in pool) if (v.Src.isPlaying) { n++; s.Add(v.Bank.Name); } return $"music [{Score.Playing}] air [{Air.Playing}] voices {n} ({string.Join(" ", s)}) banks {banks.Count} unknown [{string.Join(" ", unknown)}] ducked {Ducked:0.00} peak {Peak():0.00}"; }
+        readonly float[] ears = new float[1024]; /// <summary>Largest sample of the last 20 ms, 1 = full scale.</summary>
+        public float Peak() { float m = 0; for (int c = 0; c < 2; c++) { AudioListener.GetOutputData(ears, c); foreach (var x in ears) m = Mathf.Max(m, Mathf.Abs(x)); } return m; }
         void Listen()
         {
             ear = UnityEngine.Object.FindAnyObjectByType<AudioListener>(); if (ear) return; var c = Camera.main; if (c) ear = c.gameObject.AddComponent<AudioListener>();

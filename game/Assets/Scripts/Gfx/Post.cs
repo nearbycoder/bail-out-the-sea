@@ -11,7 +11,7 @@ namespace Bail
         public Post()
         {
             var go = new GameObject("Lens"); vol = go.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 100; var p = ScriptableObject.CreateInstance<VolumeProfile>(); vol.sharedProfile = p;
-            tone = p.Add<Tonemapping>(); tone.mode.Override(TonemappingMode.ACES); bloom = p.Add<Bloom>(); bloom.threshold.Override(1.1f); bloom.intensity.Override(.5f); bloom.scatter.Override(.68f); bloom.clamp.Override(24); bloom.tint.Override(new Color(1, .97f, .93f));
+            tone = p.Add<Tonemapping>(); tone.mode.Override(TonemappingMode.ACES); bloom = p.Add<Bloom>(); bloom.threshold.Override(1.25f); bloom.intensity.Override(.5f); bloom.scatter.Override(.60f); bloom.clamp.Override(16); bloom.tint.Override(new Color(1, .97f, .93f));
             col = p.Add<ColorAdjustments>(); col.postExposure.Override(.3f); col.contrast.Override(8); col.saturation.Override(8); vig = p.Add<Vignette>(); vig.intensity.Override(.2f); vig.smoothness.Override(.55f); vig.color.Override(new Color(.03f, .04f, .09f));
             split = p.Add<SplitToning>(); split.shadows.Override(Color.grey); split.highlights.Override(Color.grey); split.balance.Override(-8);
             grain = p.Add<FilmGrain>(); grain.type.Override(FilmGrainLookup.Thin1); grain.intensity.Override(0); grain.active = false; dof = p.Add<DepthOfField>(); dof.mode.Override(DepthOfFieldMode.Bokeh); dof.focusDistance.Override(8); dof.focalLength.Override(70); dof.aperture.Override(4); dof.active = false;
@@ -20,7 +20,7 @@ namespace Bail
         public void Focus(float distance, float amount) { focusWant = distance; blurWant = amount; }
         public void Tick(Env e, Game g, int off, float kick, float dt)
         {
-            var cam = g.Cam?.Cam; if (cam && (cam != done || tier != e.Tier)) { done = cam; tier = e.Tier; Fit(cam); } var m = e.Now; bool aces = (off & 1 << 11) == 0;
+            var cam = g.Cam?.Cam; if (cam && (cam != done || tier != e.Tier)) { done = cam; tier = e.Tier; Fit(cam); } var m = e.Seen; bool aces = (off & 1 << 11) == 0;
             tone.mode.value = aces ? TonemappingMode.ACES : TonemappingMode.None; bloom.active = (off & 1 << 10) == 0; bloom.intensity.value = m.Bloom + kick * 2.2f; bloom.highQualityFiltering.Override(tier >= 2); bloom.downscale.Override(tier == 0 ? BloomDownscaleMode.Quarter : BloomDownscaleMode.Half); bloom.maxIterations.Override(tier == 0 ? 4 : 6);
             col.postExposure.value = m.Exposure + kick * 1.2f - (aces ? 0 : .45f); col.contrast.value = m.Contrast; col.saturation.value = m.Saturation; vig.intensity.value = m.Vignette; split.shadows.value = m.Shadows; split.highlights.value = m.Lights;
             if (g.Cam != null) { if (g.Cam.Now == CameraRig.Shot.Shop && blurWant <= 0) { focusWant = 4.6f; blurWant = -.55f; } else if (g.Cam.Now != CameraRig.Shot.Shop && blurWant < 0) blurWant = 0; }

@@ -9,7 +9,7 @@ namespace Bail
     /// <summary>The chandler's barge. On a wide screen the goods hang on her pegboard as real things and only their price tags are paper; on a small one the tags become a list and the chosen thing hangs above it. With `tide` it is the wrack line: keepsakes, paid for in flotsam.</summary>
     sealed class BargePage : Page
     {
-        readonly bool tide; public BargePage(bool keepsakes) { tide = keepsakes; } public override string Title => tide ? "The wrack line" : "Pascoe, Chandler";
+        readonly bool tide; public BargePage(bool keepsakes) { tide = keepsakes; } public override string Title => tide ? "The wrack line" : "Pascoe, Chandler"; public override bool Alone => true;
         sealed class Good { public string Id, Name, Line, Effect, Model; public Upgrade U; public MachineDef M; public Look Look; public GameObject Thing; public Vector3 Peg; public Quaternion Turn; public float Phase, Hit; public Button Tag; public Label Price, Name_; public VisualElement Sold; public Icon Coin; public Pic Paper; }
         sealed class Memo { public int Tab, At; public string Sel; public float Y; }
         static int lastTab; static readonly Kind[] order = { Kind.Tool, Kind.Hand, Kind.Machine, Kind.Town }; static readonly string[] names = { "Tools", "Tricks", "Machines", "The town" };
@@ -18,7 +18,7 @@ namespace Bail
 
         protected override void Open(object keep, bool fresh)
         {
-            list = U.W < 760 || U.H < 420 || U.Tall; tab = lastTab; if (keep is Memo m) { tab = m.Tab; sel = m.Sel; at = m.At; } else { sel = Arg ?? Safe(() => Sim.Suggest()); if (sel != null) { int k = TabOf(sel); if (k >= 0) tab = k; else sel = null; } }
+            list = U.Tall || U.H < 460 || U.W < 940 * Mathf.Max(1, G.Set.TextSize); tab = lastTab; if (keep is Memo m) { tab = m.Tab; sel = m.Sel; at = m.At; } else { sel = Arg ?? Safe(() => Sim.Suggest()); if (sel != null) { int k = TabOf(sel); if (k >= 0) tab = k; else sel = null; } }
             if (G.Cam.Now is CameraRig.Shot.Work or CameraRig.Shot.Visit) G.Cam.Set(CameraRig.Shot.Shop, fresh ? .9f : 0); rack = new GameObject("Goods").transform; for (int r = 0; r < 3; r++) for (int c = 0; c < 5; c++) pegs.Add((r * 1.36f, c * 1.6f));
             stage = Ink.Box("fill").Dead(); Root.Add(stage); strings = new Pic(Strings); strings.Cls("fill"); stage.Add(strings); cardW = Mathf.Min(360, U.W * .34f); BuildFrame(); Fill(); if (keep is Memo mm && Scroll != null) Scroll.schedule.Execute(() => Scroll.scrollOffset = new Vector2(0, mm.Y)).StartingIn(20);
         }
@@ -41,9 +41,14 @@ namespace Bail
             if (S.Tides > 0) { var other = Ink.Btn(tide ? "The barge" : "Keepsakes", () => U.Open(tide ? "shop" : "keepsakes"), Ink.Face.Brass, tide ? "barge" : "shell"); other.style.minHeight = 44; if (list) other.At(null, t + 2, r + 62); else other.At(null, t + 5, r + 76); Root.Add(other); }
             if (list)
             {
-                bool wide = !U.Tall; Sheet = Ink.Sheet("col"); Sheet.style.position = Position.Absolute; if (wide) { Sheet.style.left = l + (U.W - l - r) * .36f; Sheet.style.right = r; Sheet.style.top = t + 56; Sheet.style.bottom = b; } else { Sheet.style.left = l; Sheet.style.right = r; Sheet.style.top = Mathf.Max(U.H * .38f, t + 190); Sheet.style.bottom = b; } Sheet.style.paddingTop = 16; Root.Add(Sheet);
-                tabRow.style.position = Position.Absolute; tabRow.style.left = 6; tabRow.style.bottom = StyleKeyword.Auto; tabRow.style.top = -42; if (wide) { tabRow.style.top = StyleKeyword.Auto; tabRow.style.position = Position.Relative; tabRow.style.marginLeft = 16; tabRow.style.marginBottom = 6; } Sheet.Add(tabRow); foreach (var tb in tabs) { tb.style.paddingLeft = tb.style.paddingRight = 10; }
-                card.RemoveFromClassList("sheet"); card.Clear(); card.style.position = Position.Relative; card.style.paddingLeft = card.style.paddingRight = 20; card.style.paddingTop = 2; card.style.paddingBottom = 6; card.style.flexShrink = 0; cName.EnableInClassList("f-h2", false); cName.AddToClassList("f-h3"); card.Put(cName, cLine, cEff.Gap(3), cNote, price.Gap(6), Ink.Box("row wrap", give, put)); Sheet.Add(card); Sheet.Add(Ink.Box("rule").Dead().Gap(4, 6, 18, 18)); Body = Ink.Box("page-body col"); Body.style.paddingLeft = Body.style.paddingRight = 16; Scroll = NewScroll(); Body.Add(Scroll); Sheet.Add(Body); if (wide) cLine.See(false);
+                bool wide = !U.Tall; float big = Mathf.Max(1, G.Set.TextSize), wr = U.W - l - r, left = wr * .42f; Sheet = Ink.Sheet("col"); Sheet.style.position = Position.Absolute; Sheet.style.right = r; Sheet.style.bottom = b; Sheet.style.left = wide ? l + left : l; Sheet.style.top = wide ? t + 58 : big > 1.3f ? Mathf.Max(U.H * .3f, t + 170) : Mathf.Max(U.H * .36f, t + 190); Sheet.style.paddingTop = 14; Root.Add(Sheet);
+                // the shelf labels: as large as they can be and still stand in one row
+                float room = (wide ? wr - left - 30 : wr) - 14; string size = "f-tiny"; float pad = 6; foreach (var (cls, px) in new[] { ("f-body", 16.5f), ("f-small", 14f) }) if (27 * .52f * px * big + 8 * 10 + 14 <= room) { size = cls; pad = Mathf.Min(14, (room - 27 * .52f * px * big - 14) / 8); break; }
+                foreach (var tb in tabs) { tb.style.paddingLeft = tb.style.paddingRight = pad; var tl = tb.Q<Label>(); tl.RemoveFromClassList("f-body"); tl.AddToClassList(size); } if (wide) { tabRow.style.marginLeft = 18; tabRow.style.marginBottom = 8; } else { tabRow.style.position = Position.Absolute; tabRow.style.left = 6; tabRow.style.top = -42; } Sheet.Add(tabRow);
+                cName.RemoveFromClassList("f-h2"); cName.AddToClassList("f-h3"); foreach (var x in new[] { give, put }) { x.Caption().RemoveFromClassList("nowrap"); x.style.flexShrink = 1; x.style.minHeight = 44; x.Gap(8, 0, 0, 8); } card.style.flexShrink = 0;
+                if (wide) { card.style.left = l; card.style.width = left - 10; card.style.bottom = b; card.style.paddingLeft = card.style.paddingRight = 20; card.style.paddingTop = card.style.paddingBottom = 16; card.Put(cName, cLine, cEff.Gap(2), cNote, price.Gap(6), Ink.Box("row wrap", give, put)); cLine.See(U.H > 460 * big); Root.Add(card); }
+                else { card.RemoveFromClassList("sheet"); card.Clear(); card.style.position = Position.Relative; card.style.paddingLeft = card.style.paddingRight = 20; card.style.paddingTop = 2; card.style.paddingBottom = 6; card.Put(cName, cLine, cEff.Gap(3), cNote, price.Gap(4), Ink.Box("row wrap", give, put)); cLine.See(big < 1.3f); Sheet.Add(card); Sheet.Add(Ink.Box("rule").Dead().Gap(2, 6, 18, 18)); }
+                Body = Ink.Box("page-body col"); Body.style.paddingLeft = Body.style.paddingRight = 16; Scroll = NewScroll(); Body.Add(Scroll); Sheet.Add(Body);
             }
             else
             {
@@ -65,7 +70,7 @@ namespace Bail
             all.AddRange(ups); for (int i = 0; i < 4 && i < tabs.Count; i++) tabs[i].EnableInClassList("on", i == tab); foreach (var tb in tabs) tb.Q<Label>().style.color = tb.ClassListContains("on") ? Ink.Cream : Ink.Teal;
             per = list ? 999 : Mathf.Max(1, pegs.Count); if (sel != null && !list) for (int i = 0; i < all.Count; i++) if (all[i].Id == sel) at = i / per; int last = Mathf.Max(0, (all.Count - 1) / per); at = Mathf.Clamp(at, 0, last); if (prev != null) { prev.See(last > 0); next.See(last > 0); pageNo.text = last > 0 ? at + 1 + " of " + (last + 1) : ""; }
             for (int i = at * per; i < all.Count && i < (at + 1) * per; i++) { var g = all[i]; goods.Add(g); g.Phase = i * 1.7f; if (list) Row(g); else Hang(g, i - at * per); }
-            if (goods.Count == 0) { cName.text = tide ? "Nothing on the tide line" : "Nothing here yet"; cLine.text = tide ? "It will be there after the next high tide." : "Pascoe is rowing as fast as he can."; cEff.text = cNote.text = cPrice.text = ""; cCoin.See(false); buy.See(false); give.See(false); put.See(false); return; }
+            if (goods.Count == 0) { cName.text = tide ? "Nothing on the tide line" : "Nothing here yet"; cLine.text = tide ? "It will be there after the next high tide." : "Pascoe is rowing as fast as he can."; cEff.text = cNote.text = cPrice.text = ""; cCoin.See(false); buy.See(false); give.See(false); put.See(false); cLine.See(true); return; }
             bool has = false; foreach (var g in goods) has |= g.Id == sel; Pick(has ? sel : goods[0].Id, false); Mark(); if (list && kept.y > 1) Scroll.schedule.Execute(() => Scroll.scrollOffset = kept).StartingIn(10);
         }
         void Turn(int d) { at += d; sel = null; Bus.Ui?.Invoke("page"); Fill(); }
@@ -149,7 +154,7 @@ namespace Bail
         void Show(float dt, float t)
         {
             var g = Sel; var cam = G.Cam.Cam; if (g == null || !cam) return; bool wrap = false; if (shownId != g.Id) { if (shown) UnityEngine.Object.Destroy(shown); shownId = g.Id; shown = wrap ? null : Model(g.Model, Vector3.zero, Quaternion.identity, 1); } if (!shown) return; g.Hit = Mathf.MoveTowards(g.Hit, 0, dt * 1.8f);
-            float px = U.Tall ? U.W * .5f : U.InL + 8 + (U.W - U.InL - U.InR) * .18f, top = U.InT + 70, bottom = U.Tall ? Mathf.Max(U.H * .38f, U.InT + 198) - 48 : U.H - U.InB - 20, py = U.Tall ? (top + bottom) / 2 : U.H * .56f; float d = 2.4f, unit = 2 * d * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / U.H, size = Mathf.Min(bottom - top, U.Tall ? U.W * .6f : U.W * .28f) * unit * .92f; var ray = cam.ScreenPointToRay(new Vector3(px * U.Scale, (U.H - py) * U.Scale, 0)); var at = ray.origin + ray.direction * (d / Mathf.Max(.2f, Vector3.Dot(ray.direction, cam.transform.forward))) + cam.transform.up * size * .5f;
+            float edge = U.Tall ? Sheet.layout.yMin - 48 : card.layout.yMin - 8; if (float.IsNaN(edge) || edge < 80) edge = U.H * .4f; float px = U.Tall ? U.W * .5f : U.InL + 8 + (U.W - U.InL - U.InR) * .205f, top = U.InT + 70, bottom = Mathf.Max(edge, top + 40), py = (top + bottom) / 2; float d = 2.4f, unit = 2 * d * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / U.H, size = Mathf.Min(bottom - top, U.Tall ? U.W * .6f : U.W * .32f) * unit * .92f; var ray = cam.ScreenPointToRay(new Vector3(px * U.Scale, (U.H - py) * U.Scale, 0)); var at = ray.origin + ray.direction * (d / Mathf.Max(.2f, Vector3.Dot(ray.direction, cam.transform.forward))) + cam.transform.up * size * .5f;
             float z = size * (1 + g.Hit * .18f); shown.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-cam.transform.forward, cam.transform.up) * Quaternion.Euler(U.Calm ? 8 : 8 + Mathf.Sin(t) * 3, U.Calm ? 24 : t * 34 % 360, U.Calm ? 0 : Mathf.Sin(t * 1.3f) * 3)); shown.transform.localScale = new Vector3(z, z, z);
         }
         public override Focusable First() { var g = Sel; return g?.Tag ?? (Focusable)Root.Q<Button>(); }

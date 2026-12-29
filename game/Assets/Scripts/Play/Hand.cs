@@ -11,13 +11,13 @@ namespace Bail
         enum St { Rest, Dip, Fill, Hold, Wind, Swing, Follow }
         struct Shot { public bool On, Auto, Ice, Air; public float Delay, T, Len, Off, Gusto, Dist, Size, G; public Vector3 From, V, End, Skip; public int Hops, Skips; public Dest D; public double Fill; }
         readonly Shot[] shots = new Shot[48]; Game g; St st; float at, gusto, cool, lastSwing, pressAge, fillTold, popped, arcA, ringA, sizeW = .4f, sizeH = .4f, still, wet; bool grip, queued, manual, moved, want, padAim, tapped; Vector2 pressPos; int swings; Vector3 dip, nextDip, dir = Vector3.forward, vp, vv, goal, windFrom, padAt; Vector3 lean, leanV; float pitch, pitchV; Transform model, model2, beam; GameObject body, body2; Water water2; float half; Rope rope; Water water;
-        Mesh arc; readonly Vector3[] av = new Vector3[Dots * 4]; readonly Color[] ac = new Color[Dots * 4]; const int Dots = 30; Transform ring; Material ringMat; System.Random rng = new(11); static readonly int Tint = Shader.PropertyToID("_Tint");
+        Mesh arc; readonly Vector3[] av = new Vector3[Dots * 8]; readonly Color[] ac = new Color[Dots * 8]; const int Dots = 24; Transform ring; Material ringMat; System.Random rng = new(11); static readonly int Tint = Shader.PropertyToID("_Tint");
 
         public void Begin(Game game)
         {
             g = game; Vessel = new GameObject("Vessel").transform; model = new GameObject("tilt").transform; model.SetParent(Vessel, false); rope = new Rope(null, .022f, 14); Swap(); Aimed = Dest.Board; Target = g.Work.MouthPos(Dest.Board); nextDip = dip = DipAt(default, true); vp = goal = Rest(); Vessel.position = vp;
-            arc = new Mesh { name = "arc" }; arc.MarkDynamic(); var uv = new Vector4[Dots * 4]; var tri = new int[Dots * 6]; for (int i = 0; i < Dots; i++) { int o = i * 4; uv[o] = new(0, 0, 0, 0); uv[o + 1] = new(1, 0, 0, 0); uv[o + 2] = new(1, 1, 0, 0); uv[o + 3] = new(0, 1, 0, 0); int k = i * 6; tri[k] = o; tri[k + 1] = o + 1; tri[k + 2] = o + 2; tri[k + 3] = o; tri[k + 4] = o + 2; tri[k + 5] = o + 3; }
-            arc.vertices = av; arc.colors = ac; arc.SetUVs(0, uv); arc.triangles = tri; arc.bounds = new Bounds(Vector3.zero, Vector3.one * 5000); Show("Arc", arc, Fx.Mat(0, null, 0, 1.25f, .15f)); ringMat = Fx.Mat(5, Fx.RingT, .55f, 1.5f, 0); ring = Show("Aim ring", Flat(), ringMat); ring.gameObject.SetActive(false);
+            arc = new Mesh { name = "arc" }; arc.MarkDynamic(); var uv = new Vector4[Dots * 8]; var tri = new int[Dots * 12]; for (int i = 0; i < Dots * 2; i++) { int o = i * 4; uv[o] = new(0, 0, 0, 0); uv[o + 1] = new(1, 0, 0, 0); uv[o + 2] = new(1, 1, 0, 0); uv[o + 3] = new(0, 1, 0, 0); int k = i * 6; tri[k] = o; tri[k + 1] = o + 1; tri[k + 2] = o + 2; tri[k + 3] = o; tri[k + 4] = o + 2; tri[k + 5] = o + 3; }
+            arc.vertices = av; arc.colors = ac; arc.SetUVs(0, uv); arc.triangles = tri; arc.bounds = new Bounds(Vector3.zero, Vector3.one * 5000); Show("Arc", arc, Fx.Mat(5, Fx.Bead, 0, 1.2f, 0)); ringMat = Fx.Mat(5, Fx.RingT, .55f, 1.5f, 0); ring = Show("Aim ring", Flat(), ringMat); ring.gameObject.SetActive(false);
         }
         internal static Transform Show(string n, Mesh m, Material mat) { var o = new GameObject(n); o.AddComponent<MeshFilter>().sharedMesh = m; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; return o.transform; }
         internal static Mesh Flat() { var m = new Mesh { vertices = new[] { new Vector3(-1, 0, -1), new Vector3(1, 0, -1), new Vector3(1, 0, 1), new Vector3(-1, 0, 1) }, colors = new[] { Color.white, Color.white, Color.white, Color.white }, triangles = new[] { 0, 2, 1, 0, 3, 2 } }; m.SetUVs(0, new[] { new Vector4(0, 0), new Vector4(1, 0), new Vector4(1, 1), new Vector4(0, 1) }); return m; }
@@ -47,25 +47,31 @@ namespace Bail
         }
 
         // ------------------------------------------------------------ each frame
-        bool Free => Enabled && !g.Ctl.Blocked && !g.Ui.Modal && !g.Machines.Placing && !g.Tools.Active && g.Tools.Current == Tool.Bucket && !g.Walk.On_ && !g.Tide.Running && !g.Ending.Running && !g.Work.Moving && (g.Cam.Now == CameraRig.Shot.Work || g.Cam.Now == CameraRig.Shot.Script);
+        /// <summary>Somebody else has her hands: the bucket is put down as it is.</summary>
+        bool Taken => !Enabled || g.Ctl.Blocked || g.Machines.Placing || g.Tools.Active || g.Tools.Current != Tool.Bucket || g.Walk.On_ || g.Tide.Running || g.Ending.Running;
+        /// <summary>A page is open or the boat is moving on: what is in the bucket is still thrown, the next one waits. A finger that stays down goes on afterwards.</summary>
+        bool Wait => g.Ui.Modal || g.Work.Moving || g.Work.Leaving || g.Cam.Now is not (CameraRig.Shot.Work or CameraRig.Shot.Script);
+        /// <summary>There is water in the bucket or in the air.</summary>
+        public bool Afloat { get { if (st is not (St.Rest or St.Follow)) return true; for (int i = 0; i < shots.Length; i++) if (shots[i].On) return true; return false; } }
         /// <summary>Do one whole scoop and throw at this mouth.</summary>
         public void AutoThrow(Dest d) { if (!g.Work.MouthOpen(d)) return; nextDip = DipAt(default, true); Aimed = d; aimMouth = true; queued = true; Auto = true; }
         bool aimMouth = true;
         public void Tick(float dt)
         {
-            if (Tier != Mathf.Clamp(g.Sim.VesselTier, 0, 7)) Swap(); Pair(); cool -= dt; bool free = Free; Read(free, dt); Steps(dt, free); Body(dt); Fly(dt); Draw(dt); Busy = st != St.Rest; Auto = Busy && !manual;
+            if (Tier != Mathf.Clamp(g.Sim.VesselTier, 0, 7)) Swap(); Pair(); cool -= dt; bool taken = Taken, wait = !taken && Wait; Read(taken, wait, dt); Steps(dt, !taken && !wait, taken); Body(dt); Fly(dt); Draw(dt); Busy = st != St.Rest; Auto = Busy && !manual;
         }
 
         // ---- what the player is doing
-        void Read(bool free, float dt)
+        void Read(bool taken, bool wait, float dt)
         {
-            var c = g.Ctl; bool was = grip; if (!free) { grip = false; queued = false; want = false; if (was) manual = false; if (st is St.Dip or St.Fill or St.Hold) { if (st != St.Dip) g.Fx.Drops(vp, Vector3.down, 6, .08f); Full = 0; wet = 0; Go(St.Rest); } return; }
-            if (c.Down && !c.OverUi && !g.Cam.Looking && !g.Machines.Over(c.Pos) && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; manual = moved = false; float q = Mouth(c.Pos, 1.1f, out var m); tapped = q > .25f; if (tapped) { Aimed = m; aimMouth = true; } nextDip = DipAt(c.Pos, tapped); swings = 0; queued = true; }
+            var c = g.Ctl; bool was = grip; if (taken) { grip = false; queued = false; want = false; if (was) manual = false; if (st is St.Dip or St.Fill or St.Hold) { if (st != St.Dip) g.Fx.Drops(vp, Vector3.down, 6, .08f); Full = 0; wet = 0; Go(St.Rest); } return; }
+            if (wait) { grip = false; queued = false; pressAge += dt; want = want && (c.Held || c.ActHeld) && !g.Ui.Modal; if (was) gusto = .3f; if (want && st == St.Rest) manual = false; if (c.Down && !c.OverUi && !g.Ui.Modal && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; moved = false; } return; }
+            if (c.Down && !c.OverUi && !g.Machines.Over(c.Pos) && !Occupied(c.Pos)) { want = true; pressPos = c.Pos; pressAge = 0; manual = moved = false; float q = Mouth(c.Pos, 1.1f, out var m); tapped = q > .25f; if (tapped) { Aimed = m; aimMouth = true; } nextDip = DipAt(c.Pos, tapped || g.Cam.Sky); swings = 0; queued = true; }
             if (c.Act) { want = true; pressAge = 0; manual = moved = false; nextDip = DipAt(default, true); swings = 0; queued = true; }
             grip = want && (c.Held || c.ActHeld); if (!grip) want = false; pressAge += dt; if (st == St.Rest && !queued && !grip) nextDip = dipHome();
             if (c.Tap.x != 0 && c.Using == Controls.Kind.Keys) Choose(c.Tap.x); if (c.Tap.y != 0 && c.Using == Controls.Kind.Keys) Choose(c.Tap.y);
             // a dragged pointer aims; so does the stick
-            if (grip && c.Held) { float px = 11 * Mathf.Max(1, Screen.height / 720f); if (!moved && (c.Pos - pressPos).magnitude > px) { moved = true; if (swings == 0 && st is not (St.Wind or St.Swing)) manual = true; } if (moved) Aim(c.Pos + (c.Using == Controls.Kind.Touch ? new Vector2(0, Mathf.Clamp(Screen.height * .085f, 48, 150)) : Vector2.zero)); }
+            if (grip && c.Held) { float px = 11 * Mathf.Max(1, Screen.height / 720f); if (!moved && !g.Cam.Sky && !g.Cam.Looking && (c.Pos - pressPos).magnitude > px) { moved = true; if (swings == 0 && st is not (St.Wind or St.Swing)) manual = true; } if (moved) Aim(c.Pos + (c.Using == Controls.Kind.Touch ? new Vector2(0, Mathf.Clamp(Screen.height * .085f, 48, 150)) : Vector2.zero)); }
             else if (c.Using == Controls.Kind.Pad && c.Move.magnitude > .25f) { var cam = g.Cam.Cam; var mid = cam.WorldToScreenPoint(Middle()); Aim(new Vector2(mid.x + c.Move.x * cam.pixelWidth * .36f, mid.y + c.Move.y * cam.pixelHeight * .24f)); if (grip && !manual && pressAge < .7f) manual = true; }
             else if (st == St.Rest && c.Using == Controls.Kind.Mouse && !c.OverUi && Mouth(c.Pos, .9f, out var h) > .3f) { Aimed = h; aimMouth = true; ringA = Mathf.Max(ringA, .5f); }
             if (was && !grip && manual) gusto = c.Using == Controls.Kind.Pad ? .35f : Mathf.Clamp01((c.Flick.magnitude - .35f) / 2.2f);
@@ -92,15 +98,15 @@ namespace Bail
                 if (Hit(p, wy, out w) && Flat(w - hero) > 3.2f) { w = hero + Vector3.ClampMagnitude(new Vector3(w.x - hero.x, 0, w.z - hero.z), reach); w.y = wy; Set(w, Dest.Board, 2); aimMouth = false; } return;
             }
             if (q > .02f) { var m = g.Work.MouthPos(d); float pull = Mathf.SmoothStep(0, 1, q * 2.1f); w = Hit(p, m.y, out var h) ? h : m; var o = Vector3.ClampMagnitude(new Vector3(w.x - m.x, 0, w.z - m.z), g.Work.MouthRadius(d) * 1.9f) * (1 - pull * .93f); Set(m + o, d, o.magnitude / g.Work.MouthRadius(d)); aimMouth = pull > .93f; return; }
-            if (!Hit(p, wy + .3f, out w)) return; var v = new Vector3(w.x - hero.x, 0, w.z - hero.z); if (v.magnitude < 3.4f) return; v = Vector3.ClampMagnitude(v, reach); w = hero + v; w.y = OnRaft(w) ? g.Work.Raft.position.y + .5f : wy; float best = 1e9f; for (int i = 0; i < 3; i++) if (g.Work.MouthOpen((Dest)i)) { float f = Flat(w - g.Work.MouthPos((Dest)i)) / g.Work.MouthRadius((Dest)i); if (f < best) { best = f; d = (Dest)i; } } Set(w, d, Mathf.Max(1.01f, best)); aimMouth = false;
+            if (!Hit(p, wy + .3f, out w)) { var fr = g.Cam.Ray(p).direction; fr.y = 0; w = hero + fr.normalized * reach; } var v = new Vector3(w.x - hero.x, 0, w.z - hero.z); if (v.magnitude < 3.4f) return; v = Vector3.ClampMagnitude(v, reach); w = hero + v; w.y = OnRaft(w) ? g.Work.Raft.position.y + .5f : wy; float best = 1e9f; for (int i = 0; i < 3; i++) if (g.Work.MouthOpen((Dest)i)) { float f = Flat(w - g.Work.MouthPos((Dest)i)) / g.Work.MouthRadius((Dest)i); if (f < best) { best = f; d = (Dest)i; } } Set(w, d, Mathf.Max(1.01f, best)); aimMouth = false;
         }
         bool OnRaft(Vector3 w) { if (!g.Work.HasRaft) return false; var l = g.Work.Raft.InverseTransformPoint(w); return Mathf.Abs(l.x) < 4.5f && Mathf.Abs(l.z) < 9.4f; }
         static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
         void Set(Vector3 w, Dest d, float off) { Target = w; Aimed = d; Off = off; }
 
         // ---- the swing. Shares of one whole swing; what is left over runs into the next step
-        float Share(St s) { float total = Mathf.Clamp((float)g.Sim.SwingSeconds, .16f, 2), by = manual ? Mathf.Min(total, 1.15f) : total; return by * (s switch { St.Dip => .14f, St.Fill => .20f, St.Hold => .15f, St.Wind => .16f, St.Swing => .11f, St.Follow => .24f, _ => 0 }); }
-        void Steps(float dt, bool free)
+        float Share(St s) { float total = Mathf.Clamp((float)g.Sim.SwingSeconds, .16f, 2), by = manual ? Mathf.Min(total, 1.15f) : total; return by * (s switch { St.Dip => .14f, St.Fill => .20f, St.Hold => .15f, St.Wind => manual ? .12f : .16f, St.Swing => .11f, St.Follow => .24f, _ => 0 }); }
+        void Steps(float dt, bool free, bool taken)
         {
             at += dt; for (int guard = 0; guard < 8; guard++)
             {
@@ -109,7 +115,7 @@ namespace Bail
                 else if (at < len) return;
                 else if (st == St.Dip) { at -= len; var w = DipWorld(); g.Sea.Ripple(w, Mathf.Lerp(.22f, 1, Tier / 7f)); g.Fx.Drops(w, Vector3.up * (1.6f + Tier * .3f), 5 + Tier * 2, .06f + sizeW * .03f); g.Fx.Foam(w, .3f + sizeW * .6f, .7f); Bus.Dip?.Invoke(w); g.Work.Recoil(Vector3.down, .02f + Tier * .01f); fillTold = 0; Keep(St.Fill); }
                 else if (st == St.Fill) { at -= len; Full = 1; Bus.Fill?.Invoke(1); var w = DipWorld(); Bus.Lift?.Invoke(w); g.Sea.Ripple(w, Mathf.Lerp(.3f, 1.1f, Tier / 7f)); wet = 1; Keep(St.Hold); }
-                else if (st == St.Hold) { if (manual && grip) { at = Mathf.Min(at, len + .2f); return; } if (!free || (grip && swings == 0 && pressAge < .72f && g.Ctl.Held)) return; if (cool > Share(St.Wind) + Share(St.Swing)) return; at = manual ? 0 : at - len; windFrom = vp; Keep(St.Wind); }
+                else if (st == St.Hold) { if (manual && grip) { at = Mathf.Min(at, len + .2f); return; } if (taken || (grip && swings == 0 && pressAge < .72f && g.Ctl.Held)) return; if (cool > Share(St.Wind) + Share(St.Swing)) return; at = manual ? 0 : at - len; windFrom = vp; Keep(St.Wind); }
                 else if (st == St.Wind) { at -= len; windFrom = vp; Keep(St.Swing); }
                 else if (st == St.Swing) { at -= len; Release(); swings++; Keep(St.Follow); }
                 else { at -= len; Full = 0; gusto = 0; if (!grip) manual = false; else if (manual) { manual = false; moved = false; pressPos = g.Ctl.Pos; } Keep(St.Rest); }
@@ -133,7 +139,7 @@ namespace Bail
                 case St.Hold: { goal = carry; if (manual) { var o = Vector3.ClampMagnitude(new Vector3(Target.x - hp.x, 0, Target.z - hp.z) * .02f, .3f); goal += o + Vector3.up * Mathf.Clamp(g.Ctl.Delta.y / Screen.height * 6, -.25f, .4f) + side * Mathf.Clamp(g.Ctl.Delta.x / Screen.height * 8, -.5f, .5f); } bend = -7 - Tier * 1.2f; crouch = .15f + Tier * .05f; break; }
                 case St.Wind: { float e = 1 - (1 - k) * (1 - k); goal = Vector3.Lerp(windFrom, WindAt(hp, side, big), e); exact = true; tilt = -24 * e; bend = -9 * e; crouch = .75f * e; twist = 34 * e; break; }
                 case St.Swing: { float e = k * k * (2.2f - 1.2f * k); var a = windFrom; var b = hp + (Tier > 4 ? side * (.9f + sizeW * .3f) + dir * (.6f + sizeW * .3f) : side * .1f + dir * .35f) + Vector3.up * (.34f + big); var c = Out(hp, big); goal = Vector3.Lerp(Vector3.Lerp(a, b, e), Vector3.Lerp(b, c, e), e); exact = true; tilt = Mathf.Lerp(-24, 78, e * e); bend = Mathf.Lerp(-9, 20, e); crouch = .75f * (1 - e); twist = Mathf.Lerp(34, -22, e); break; }
-                case St.Follow: { float e = k; goal = Vector3.Lerp(Out(hp, big) + dir * .28f + Vector3.up * .22f, Rest(), Mathf.SmoothStep(0, 1, (k - .25f) / .75f)); w = 22; z = .6f; tilt = Mathf.Lerp(100, 0, Mathf.SmoothStep(0, 1, (k - .1f) / .8f)); bend = Mathf.Lerp(19 + gusto * 9, 0, e); twist = Mathf.Lerp(-26, 0, e); hold = 1 - Mathf.SmoothStep(.5f, 1, k) * .65f; break; }
+                case St.Follow: { float e = k; goal = Vector3.Lerp(Out(hp, big) + dir * .28f + Vector3.up * .22f, Rest(), Mathf.SmoothStep(0, 1, (k - .25f) / .75f)); w = 22; z = .6f; tilt = Mathf.Lerp(100, 0, Mathf.SmoothStep(0, 1, (k - .1f) / .8f)); bend = Mathf.Lerp(19 + gusto * 9, 0, e); twist = Mathf.Lerp(-26, 0, e); hold = 1 - Mathf.SmoothStep(0, 1, k * 2 - 1) * .65f; break; }
             }
             if (exact) { vp = goal; vv = (vp - old) / dt; } else { int n = Mathf.Max(1, Mathf.CeilToInt(dt * 120)); float h = dt / n; for (int i = 0; i < n; i++) { vv += ((goal - vp) * w * w - vv * 2 * z * w) * h; vp += vv * h; } }
             if (st is St.Rest or St.Follow) windFrom = vp;
@@ -173,13 +179,13 @@ namespace Bail
         }
         void Hop(ref Shot s)
         {
-            s.Air = true; s.T = 0; var to = s.End; float high; if (s.Hops > 0) { float f = s.Hops == s.Skips ? .3f : .36f; to = Vector3.Lerp(s.From, s.End, f); to.y = g.Sea.Wave(to.x, to.z); high = s.Hops == s.Skips ? .25f : .7f; } else high = High(Flat(s.End - s.From), s.Gusto) * (s.Skips > 0 ? .8f : 1); s.Skip = to; Solve(s.From, to, high, out s.V, out s.Len); Wet.Launch(s.From, s.V, G, Mathf.Pow(Mathf.Clamp01((Mathf.Lerp(.25f, 1.45f, (s.Size - .16f) / .84f) - .15f) / 1.55f), 1 / .85f), s.Ice, s.Len);
+            s.Air = true; s.T = 0; var to = s.End; float high; if (s.Hops > 0) { float f = s.Hops == s.Skips ? .3f : .36f; to = Vector3.Lerp(s.From, s.End, f); to.y = g.Sea.Wave(to.x, to.z); high = s.Hops == s.Skips ? .25f : .7f; } else high = High(Flat(s.End - s.From), s.Gusto) * (s.Skips > 0 ? .8f : 1); s.Skip = to; Solve(s.From, to, high, out s.V, out s.Len); Wet.Launch(s.From, s.V, G, Mathf.Pow(Mathf.Clamp01((Mathf.Lerp(.44f, 1.5f, (s.Size - .16f) / .84f) - .15f) / 1.55f), 1 / .85f), s.Ice, s.Len);
         }
         void Fly(float dt)
         {
             for (int i = 0; i < shots.Length; i++)
             {
-                ref var s = ref shots[i]; if (!s.On) continue; if (!s.Air) { s.Delay -= dt; if (s.Delay > 0) continue; Hop(ref s); s.T = -s.Delay; } else s.T += dt; if (s.T < s.Len) { var p = At(s, s.T); var v = s.V + Vector3.down * G * s.T; trail += dt * (10 + s.Size * 30); while (trail > 1) { trail--; g.Fx.Drops(p - v * .03f, v * .7f, 1, .05f + s.Size * .1f); } if (g.Sim.Steams && (steamT -= dt) < 0) { steamT = .07f; g.Fx.Steam(p, .35f + s.Size * .8f); } continue; }
+                ref var s = ref shots[i]; if (!s.On) continue; if (!s.Air) { s.Delay -= dt; if (s.Delay > 0) continue; Hop(ref s); s.T = -s.Delay; } else s.T += dt; if (s.T < s.Len) { var p = At(s, s.T); var v = s.V + Vector3.down * G * s.T; trail += dt * (22 + s.Size * 34); while (trail > 1) { trail--; g.Fx.Drops(p - v * R(.02f, .12f), v * .72f, 1, .075f + s.Size * .1f); } if (g.Sim.Steams && (steamT -= dt) < 0) { steamT = .07f; g.Fx.Steam(p, .35f + s.Size * .8f); } continue; }
                 if (s.Hops > 0) { float over = s.T - s.Len; Bus.Skip?.Invoke(s.Skip, s.Size); g.Sea.Ripple(s.Skip, .3f + s.Size * .5f); g.Fx.Splash(s.Skip, s.Size * .4f, true); s.Hops--; s.From = s.Skip + Vector3.up * .05f; Hop(ref s); s.T = over; continue; }
                 Land(ref s);
             }
@@ -189,8 +195,8 @@ namespace Bail
         {
             s.On = false; var p = s.End; bool wall = g.Work.AtWall; var c = g.Sim.Throw(s.D, s.Fill, s.Off, s.Gusto, s.Dist, s.Skips, s.Auto); bool hit = !c.Missed; bool sea = !hit && !OnRaft(p); float size = s.Size;
             if (sea) { g.Fx.Splash(p, size, true); g.Sea.Ripple(p, .25f + size * .8f); }
-            else if (wall) { g.Fx.Splash(p + Vector3.up * .5f, size * .9f, false); g.Fx.Mist(p + Vector3.up * .6f, .7f + size); }
-            else { g.Fx.Splash(p, size * .8f, false); if (hit) { g.Work.Struck(s.D, (c.Clean ? .8f : .4f) + size * .3f); if (s.D == Dest.Sky) g.Fx.Steam(p + Vector3.up * .4f, .8f + size); else if (s.D == Dest.Gardens) g.Fx.Leaves(p + Vector3.up * .3f, 5 + (int)(size * 14)); } }
+            else if (wall) { g.Fx.Splash(p + Vector3.up * .06f, Mathf.Max(.3f, size), false); g.Fx.Mist(p + Vector3.up * .4f, .9f + size); g.Fx.Foam(p + Vector3.up * .02f, 1.5f + size, 1.1f); for (int i = 0; i < 5; i++) g.Fx.Drops(p + new Vector3(R(-1, 1), .15f, -.5f), new Vector3(R(-.6f, .6f), R(.8f, 2), R(-3.4f, -2)), 3, .11f); }
+            else { g.Fx.Splash(p, Mathf.Max(.24f, size * .85f), false); if (hit) { g.Work.Struck(s.D, (c.Clean ? .8f : .4f) + size * .3f); if (s.D == Dest.Sky) g.Fx.Steam(p + Vector3.up * .4f, .8f + size); else if (s.D == Dest.Gardens) g.Fx.Leaves(p + Vector3.up * .3f, 5 + (int)(size * 14)); } }
             if (s.Ice && !sea) g.Fx.Sparkle(p, 8, new Color(.7f, .95f, 1.3f)); Bus.Splash?.Invoke(p, size, sea); Bus.Caught?.Invoke(c, p); Bus.Shake?.Invoke((c.Clean ? .05f : .025f) + size * size * .4f);
             if (c.Coin > 0) { g.Fx.PopCoin(p + Vector3.up * .4f, c.Coin, c.Clean); g.Fx.Coins(p + Vector3.up * .2f, Mathf.Clamp(2 + (int)(size * 6), 2, 9)); }
             if (c.Clean) { g.Fx.Ring(p + Vector3.up * .12f, g.Work.MouthRadius(s.D) * (wall ? .6f : 1.25f), Fx.Gold * 1.6f, .7f); g.Fx.Ring(p + Vector3.up * .16f, g.Work.MouthRadius(s.D) * (wall ? .4f : .8f), Fx.Gold, .5f); g.Fx.Sparkle(p + Vector3.up * .2f, 10 + Mathf.Min(20, c.Streak), Fx.Gold * 1.4f); if (c.Streak > 0 && c.Streak % 10 == 0) g.Work.Hero_.Cheer(.7f); }
@@ -204,12 +210,13 @@ namespace Bail
             if (arcA > .01f)
             {
                 var hp = g.Work.Hero.position; float big = Mathf.Max(0, sizeH - .55f); var a = Out(hp, big); Solve(a, Target, High(Flat(Target - a), 0), out var v, out float t); march = Mathf.Repeat(march + dt * 1.1f, 1); Vector3 rt = cam.right, up = cam.up; float tan = Mathf.Tan(g.Cam.Cam.fieldOfView * .5f * Mathf.Deg2Rad);
-                for (int i = 0; i < Dots; i++) { float q = (i + march) / Dots, tt = q * t; var p = a + v * tt + Vector3.down * (.5f * G * tt * tt); float d = Vector3.Dot(p - cam.position, cam.forward), sz = Mathf.Max(.02f, d * tan * .0085f) * Mathf.Lerp(.75f, 1.25f, q); var c = col; c.a = arcA * Mathf.SmoothStep(0, 1, q * 7) * Mathf.SmoothStep(0, 1, (1 - q) * 12); int o = i * 4; av[o] = p - rt * sz - up * sz; av[o + 1] = p + rt * sz - up * sz; av[o + 2] = p + rt * sz + up * sz; av[o + 3] = p - rt * sz + up * sz; ac[o] = ac[o + 1] = ac[o + 2] = ac[o + 3] = c; }
+                for (int i = 0; i < Dots; i++) { float q = (i + march) / Dots, tt = q * t; var p = a + v * tt + Vector3.down * (.5f * G * tt * tt); float d = Vector3.Dot(p - cam.position, cam.forward), sz = Mathf.Max(.02f, d * tan * .0092f) * Mathf.Lerp(.8f, 1.35f, q) * (g.Cam.Cam.aspect < 1 ? 1.25f : 1); var c = col; c.a = arcA * Mathf.SmoothStep(0, 1, q * 7) * Mathf.SmoothStep(0, 1, (1 - q) * 12); var k = new Color(.03f, .12f, .15f, c.a * .5f); Quad(i, p + cam.forward * .02f - up * sz * .25f, rt * sz * 1.45f, up * sz * 1.45f, k); Quad(Dots + i, p, rt * sz, up * sz, c); }
                 arcOn = true; arc.vertices = av; arc.colors = ac;
             }
             else if (arcOn) { arcOn = false; for (int i = 0; i < ac.Length; i++) ac[i] = Color.clear; arc.colors = ac; }
-            bool on = ringA > .01f; if (ring.gameObject.activeSelf != on) ring.gameObject.SetActive(on); if (on) { pulse += dt; float r = (good && !g.Work.AtWall ? mr * 1.12f : .75f + sizeW * .5f) * (1.16f + Mathf.Sin(pulse * 5) * .035f); ringR = Mathf.Lerp(ringR, r, 1 - Mathf.Exp(-dt * 16)); var p = good && !g.Work.AtWall ? Vector3.Lerp(Target, g.Work.MouthPos(Aimed), .7f) : Target; ring.position = Vector3.Lerp(ring.position, p + Vector3.up * (g.Work.AtWall && good ? .9f : .1f), (ring.position - p).sqrMagnitude > 100 ? 1 : 1 - Mathf.Exp(-dt * 28)); ring.localScale = new Vector3(ringR, 1, ringR); ring.rotation = Quaternion.Euler(0, pulse * 24, 0); col.a = ringA; ringMat.SetColor(Tint, col); }
+            bool on = ringA > .01f; if (ring.gameObject.activeSelf != on) ring.gameObject.SetActive(on); if (on) { pulse += dt; float r = (good && !g.Work.AtWall ? mr * 1.12f : .75f + sizeW * .5f) * (1.16f + Mathf.Sin(pulse * 5) * .035f); ringR = Mathf.Lerp(ringR, r, 1 - Mathf.Exp(-dt * 16)); var p = good && !g.Work.AtWall ? Vector3.Lerp(Target, g.Work.MouthPos(Aimed), .7f) : Target; ring.position = Vector3.Lerp(ring.position, p + Vector3.up * .1f, (ring.position - p).sqrMagnitude > 100 ? 1 : 1 - Mathf.Exp(-dt * 28)); ring.localScale = new Vector3(ringR, 1, ringR); ring.rotation = Quaternion.Euler(0, pulse * 24, 0); col.a = ringA; ringMat.SetColor(Tint, col); }
         }
+        void Quad(int i, Vector3 p, Vector3 x, Vector3 y, Color c) { int o = i * 4; av[o] = p - x - y; av[o + 1] = p + x - y; av[o + 2] = p + x + y; av[o + 3] = p - x + y; ac[o] = ac[o + 1] = ac[o + 2] = ac[o + 3] = c; }
         float march, pulse, ringR = 1; bool arcOn;
     }
 

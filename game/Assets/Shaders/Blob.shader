@@ -38,12 +38,12 @@ Shader "Bail/Blob"
                 [branch] if (k.x < .5)
                 {
                     float u = k.z, a = k.w*6.2831853, r1, r2; float3 x; ws = Body(u, a, r, ax); float e = .012; float eu = u > .985 ? -e : e; float3 pu = Body(u+eu, a, r1, x)-ws, pa = Body(u, a+.09, r2, x)-ws; if (eu < 0) pu = -pu;
-                    n = cross(pa, pu); float ln = length(n); n = ln > 1e-9 ? n/ln : ax; if (u < .012) n = ax; foam = saturate((u-.45)*1.3)*.42+saturate(.22-r/_P.w)*.5;
+                    n = cross(pa, pu); float ln = length(n); n = ln > 1e-9 ? n/ln : ax; if (u < .012) n = ax; foam = .10+saturate((u-.28)*1.35)*.62+saturate(.24-r/_P.w)*.6;
                 }
                 else
                 {
                     float i = k.y, h = H(i), h2 = H(i+31), h3 = H(i+67); float t = tail*(h*1.25-.12); float3 v = Going(t), b, c; Frame(v, ax, b, c); float an = h2*6.2831853, out1 = (.55+h3*.9)*_P.w*(.65+min(_Q.x, 1.6)*(1.1+h*1.5)*_R.z); float size = _P.w*(.035+.17*h3*h3*h3+.05*h2)*smoothstep(0, .12, _Q.x);
-                    if (t > _Q.x || (_R.x > 0 && t < _R.x)) size = 0; float osc = 1+.32*sin(_Q.x*(15+h*9)+h2*20)*(1-_Q.z); float3 l = p*float3(1/sqrt(osc), 1/sqrt(osc), osc*(1+min(length(v)*.02, .5))); l.xy *= 1-.35*saturate(-p.z)*saturate(length(v)*.08); n = normalize(b*l.x+c*l.y+ax*l.z); ws = Path(t)+(b*cos(an)+c*sin(an))*out1+ax*((h2-.5)*_P.w*(1+_Q.x*2))+(b*l.x+c*l.y+ax*l.z)*size; r = size; foam = h > .85 ? .3 : 0;
+                    if (t > _Q.x || (_R.x > 0 && t < _R.x)) size = 0; float osc = 1+.32*sin(_Q.x*(15+h*9)+h2*20)*(1-_Q.z); float3 l = p*float3(1/sqrt(osc), 1/sqrt(osc), osc*(1+min(length(v)*.02, .5))); l.xy *= 1-.35*saturate(-p.z)*saturate(length(v)*.08); n = normalize(b*l.x+c*l.y+ax*l.z); ws = Path(t)+(b*cos(an)+c*sin(an))*out1+ax*((h2-.5)*_P.w*(1+_Q.x*2))+(b*l.x+c*l.y+ax*l.z)*size; r = size; foam = h > .6 ? .45 : .06;
                 }
                 o.ws = ws; o.n = n; o.ax = ax; o.cs = TransformWorldToHClip(ws); o.q = float4(r, foam*_R.y, k.x, r*abs(UNITY_MATRIX_P._m11)/max(o.cs.w, .05)*.5); return o;
             }

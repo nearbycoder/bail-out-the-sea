@@ -60,7 +60,7 @@ namespace Bail
         public static Button Btn(string text, Action act, Face f = Face.Teal, string icon = null)
         {
             var b = Bare().Cls("btn"); b.text = ""; b.style.backgroundImage = FaceTex(f); if (f is Face.Cream or Face.Brass) b.AddToClassList("cream-face"); b.style.flexDirection = FlexDirection.Row; var col = f is Face.Cream ? Teal : f is Face.Brass ? Deep : Cream;
-            if (icon != null) b.Add(new Icon(icon, 24, col).Gap(0, 0, 0, text == "" ? 0 : 8)); if (text != "") b.Add(Text(text, "bold f-lead center nowrap", col)); Ring(b); b.clicked += () => { Bus.Ui?.Invoke("click"); act?.Invoke(); }; b.RegisterCallback<PointerEnterEvent>(_ => Bus.Ui?.Invoke("hover")); return b;
+            if (icon != null) b.Add(new Icon(icon, 24, col).Gap(0, 0, 0, text == "" ? 0 : 8)); if (text != "") { var say = Text(text, "bold f-lead center", col); say.style.flexShrink = 1; b.Add(say); } Ring(b); b.clicked += () => { Bus.Ui?.Invoke("click"); act?.Invoke(); }; b.RegisterCallback<PointerEnterEvent>(_ => Bus.Ui?.Invoke("hover")); return b;
         }
         public static Label Caption(this Button b) => b.Q<Label>();
         public static Button Round(string icon, Action act, Face f = Face.Teal, string size = "")

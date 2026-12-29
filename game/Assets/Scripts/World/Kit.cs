@@ -132,7 +132,7 @@ namespace Bail
         {
             var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertexBufferParams(nv, Layout); m.SetVertexBufferData(v, 0, 0, nv, 0, Quick);
             if (nv <= 65535) { var s = new ushort[ni]; for (int i = 0; i < ni; i++) s[i] = (ushort)x[i]; m.SetIndexBufferParams(ni, IndexFormat.UInt16); m.SetIndexBufferData(s, 0, 0, ni, Quick); } else { m.SetIndexBufferParams(ni, IndexFormat.UInt32); m.SetIndexBufferData(x, 0, 0, ni, Quick); }
-            m.subMeshCount = 1; m.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = bounds, vertexCount = nv }, Quick); m.bounds = bounds; m.UploadMeshData(false); return m;
+            m.subMeshCount = 1; m.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = bounds, vertexCount = nv }, Quick); m.bounds = bounds; m.UploadMeshData(true); return m;   // nobody reads meshes back: the engine need not keep a second copy (Weld works from the arrays here)
         }
         /// <summary>What stands in for a model that is not there yet: a pink and yellow crate, 0.8 m, impossible to overlook and to crash on.</summary>
         static Model Crate(string name)
@@ -244,13 +244,13 @@ namespace Bail
             var v = new Kit.Vtx[nv]; var x = new int[ni]; int a = 0, b = 0; Vector3 lo = Vector3.one * 1e9f, hi = -lo;
             foreach (var q in items)
             {
-                var t = q.At; var it = t.inverse.transpose; bool turned = t.determinant < 0, dye = q.Tint != Color.white;
+                var t = q.At; var it = t.inverse.transpose; bool turned = t.determinant < 0, dye = q.Tint != Color.white; float dr = Dye(q.Tint.r), dg = Dye(q.Tint.g), db = Dye(q.Tint.b);
                 foreach (var n in Kit.Nodes(q.Name))
                 {
                     for (int i = 0; i < n.V.Length; i++)
                     {
                         var w = n.V[i]; w.P = t.MultiplyPoint3x4(w.P + n.Pivot) - o; lo = Vector3.Min(lo, w.P); hi = Vector3.Max(hi, w.P); var d = it.MultiplyVector(new Vector3(w.Nx, w.Ny, w.Nz)); d *= 32767f / Mathf.Max(1e-6f, d.magnitude); w.Nx = (short)d.x; w.Ny = (short)d.y; w.Nz = (short)d.z;
-                        if (dye) { w.Tint.r = Dye(w.Tint.r, q.Tint.r); w.Tint.g = Dye(w.Tint.g, q.Tint.g); w.Tint.b = Dye(w.Tint.b, q.Tint.b); } v[a + i] = w;
+                        if (dye) { w.Tint.r = Dye(w.Tint.r, dr); w.Tint.g = Dye(w.Tint.g, dg); w.Tint.b = Dye(w.Tint.b, db); } v[a + i] = w;
                     }
                     for (int i = 0; i + 2 < n.I.Length; i += 3) { x[b] = n.I[i] + a; x[b + 1] = n.I[turned ? i + 2 : i + 1] + a; x[b + 2] = n.I[turned ? i + 1 : i + 2] + a; b += 3; } a += n.V.Length;
                 }
@@ -259,6 +259,6 @@ namespace Bail
             var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = material ? material : Kit.Mat; r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return g;
         }
         /// <summary>The material's _Tint multiplies in linear light; this gives the same colour on the stored sRGB byte.</summary>
-        static byte Dye(byte c, float k) => (byte)Mathf.Min(255, c * Mathf.Pow(Mathf.Max(0, Mathf.GammaToLinearSpace(k)), 1 / 2.2f) + .5f);
+        static float Dye(float k) => Mathf.Pow(Mathf.Max(0, Mathf.GammaToLinearSpace(k)), 1 / 2.2f); static byte Dye(byte c, float k) => (byte)Mathf.Min(255, c * k + .5f);
     }
 }

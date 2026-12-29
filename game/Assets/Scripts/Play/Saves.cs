@@ -19,19 +19,24 @@ namespace Bail
         public static double Now => (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void BailInit(); [DllImport("__Internal")] static extern int BailLost(); [DllImport("__Internal")] static extern void BailClaim(); [DllImport("__Internal")] static extern void BailFlush();
-        [DllImport("__Internal")] static extern void BailPut(string k, string v); [DllImport("__Internal")] static extern string BailGet(string k); [DllImport("__Internal")] static extern void BailDel(string k); [DllImport("__Internal")] static extern void BailCopy(string t);
+        [DllImport("__Internal")] static extern void BailPut(string k, string v); [DllImport("__Internal")] static extern string BailGet(string k); [DllImport("__Internal")] static extern void BailDel(string k); [DllImport("__Internal")] static extern void BailCopy(string t); [DllImport("__Internal")] static extern void BailPaste(); [DllImport("__Internal")] static extern string BailPasted();
 #else
-        static void BailInit() { } static int BailLost() => 0; static void BailClaim() { } static void BailFlush() { } static void BailPut(string k, string v) { } static string BailGet(string k) => ""; static void BailDel(string k) { } static void BailCopy(string t) => GUIUtility.systemCopyBuffer = t;
+        static void BailInit() { } static int BailLost() => 0; static void BailClaim() { } static void BailFlush() { } static void BailPut(string k, string v) { } static string BailGet(string k) => ""; static void BailDel(string k) { } static void BailCopy(string t) => GUIUtility.systemCopyBuffer = t; static string clip; static void BailPaste() => clip = GUIUtility.systemCopyBuffer; static string BailPasted() { var t = clip; clip = null; return t; }
 #endif
         public static void Copy(string t) => BailCopy(t);
+        /// <summary>Asks for what is on the clipboard. In a browser the answer comes a moment later, and also after Ctrl+V: see Pasted.</summary>
+        public static void Paste() => BailPaste(); /// <summary>Pasted text that has arrived, once; else null.</summary>
+        public static string Pasted() { var t = BailPasted(); return string.IsNullOrEmpty(t) ? null : t; }
+        // which letters have been read is a matter of this screen, not of the save
+        static string Mark(string id) => "bail." + (Driver.Wanted ? "test." : "") + "read." + id; public static bool WasRead(string id) => PlayerPrefs.GetInt(Mark(id), 0) == 1; public static void MarkRead(string id) => PlayerPrefs.SetInt(Mark(id), 1); public static void Unread(string id) => PlayerPrefs.DeleteKey(Mark(id));
 
         /// <summary>Reads the best save there is: the file, the copy in the browser, then the backup. A new game if there is none.</summary>
         public static Sim Open()
         {
             BailInit(); since = 0; wiped = blocked = false; Trouble = null; Pending = null; lastText = null; Sim best = null; bool broken = false;
             void Try(string text) { if (string.IsNullOrEmpty(text)) return; try { var s = Unpack(text, out var why); if (s == null) { broken = true; Debug.LogWarning("Save not usable: " + why); return; } if (best == null || s.S.SavedAt > best.S.SavedAt) best = s; } catch (Exception e) { broken = true; Debug.LogWarning("Save not usable: " + e.Message); } }
-            Try(Read(Main)); Try(BailGet(Key)); if (best == null) { Try(Read(Back_)); if (best == null) Try(BailGet(Key + ".bak")); if (best != null) Trouble = "The last save was water damaged. The one before it was dry."; }
-            if (best == null) { if (broken) { Trouble = "The save could not be read. The Board has kept a copy and opened a new file."; try { if (File.Exists(Main)) File.Copy(Main, Path.Combine(Dir, "sea.damaged"), true); } catch { } } best = new Sim(); }
+            Try(Read(Main)); Try(BailGet(Key)); if (best == null) { Try(Read(Back_)); if (best == null) Try(BailGet(Key + ".bak")); if (best != null) Trouble = broken ? "The last save was water damaged. The one before it was dry." : null; } if (best == null) Try(Read(Main + ".new"));   // the machine stopped between putting the old one away and the new one in place
+            if (best == null) { if (broken) { Trouble = "The save could not be read. The Board has kept a copy and opened a new file."; try { if (File.Exists(Main)) File.Copy(Main, Path.Combine(Dir, Name + ".damaged"), true); } catch { } } best = new Sim(); }
             lastSeen = Now; Catch(best); return best;
         }
         static string Read(string path) { try { return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null; } catch (Exception e) { Debug.LogWarning("Cannot read the save: " + e.Message); return null; } }
@@ -82,6 +87,15 @@ namespace Bail
         }
         /// <summary>Lets the sea back in, for good. The caller restarts the scene.</summary>
         public static void Wipe() { wiped = true; foreach (var f in new[] { Main, Back_, Main + ".new" }) try { if (File.Exists(f)) File.Delete(f); } catch { } BailDel(Key); BailDel(Key + ".bak"); lastText = null; BailFlush(); }
+        /// <summary>For the test driver (`page save:check`): writes, breaks and mends the test save and says what happened. Leaves nothing behind.</summary>
+        public static string Check(Sim now)
+        {
+            var o = new StringBuilder(); void Say(bool ok, string s) => o.Append(ok ? "ok   " : "BAD  ").Append(s).Append('\n'); string Core(Sim s) { double at = s.S.SavedAt; s.S.SavedAt = 1; var t = s.Save(); s.S.SavedAt = at; return t; }
+            string text = Export(now), core = Core(now), why; Say(text.StartsWith(Head), "export " + text.Length + " characters"); foreach (var (bad, name) in new[] { ("", "empty"), ("hello", "other text"), (text[..(text.Length / 2)], "cut short"), (text[..40] + (text[40] == 'A' ? 'B' : 'A') + text[41..], "one letter wrong"), (Head + "junk", "no checksum") }) { bool took = Import(bad, out why); Say(!took && !string.IsNullOrEmpty(why), "import, " + name + ": " + why); }
+            var wrapped = new StringBuilder(); for (int i = 0; i < text.Length; i++) { wrapped.Append(text[i]); if (i % 60 == 59) wrapped.Append("\r\n"); } Say(Import("  " + wrapped + "\n", out why), "import, folded by a mail program " + why); var a = Open(); Say(Core(a) == core && Trouble == null, "reload is the same game " + Trouble); a.S.Coin += 7; Write(a); a.S.Coin += 1; Write(a);
+            File.WriteAllText(Main, Read(Main)[..90]); var b = Open(); Say(Trouble != null && b.S.LitresEver == now.S.LitresEver, "damaged file: " + Trouble); File.WriteAllText(Main, "x"); File.WriteAllText(Back_, "y"); Open(); Say(Trouble != null && File.Exists(Path.Combine(Dir, Name + ".damaged")), "both damaged: " + Trouble);
+            now.S.SavedAt = Now - 7200; File.Delete(Main); File.Delete(Back_); wiped = false; File.WriteAllText(Main, Pack(now)); Open(); Say(Pending != null && Pending.Seconds > 7000, "two hours away: " + (Pending == null ? "nothing" : Fmt.Coin(Pending.Coin) + " coin, " + Pending.Picks.Length + " picks")); Wipe(); Say(!File.Exists(Main) && !File.Exists(Back_), "wiped"); Open(); Trouble = null; Pending = null; try { File.Delete(Path.Combine(Dir, Name + ".damaged")); } catch { } wiped = false; return o.ToString();
+        }
         /// <summary>Starts the scene again, after an import or a reset.</summary>
         public static void Restart() { Time.timeScale = 1; UnityEngine.SceneManagement.SceneManager.LoadScene(0); }
     }

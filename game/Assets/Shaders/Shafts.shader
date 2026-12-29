@@ -30,7 +30,7 @@ Shader "Hidden/Bail/Shafts"
             {
                 float3 eye = _WorldSpaceCameraPos, v = End(i.texcoord)-eye; float len = length(v); v /= len; float reach = min(len, _ShaftP.y);
                 if (v.y < 0 && eye.y > _WaterY) reach = min(reach, (_WaterY-eye.y)/v.y); // the air ends at the water
-                float jit = InterleavedGradientNoise(i.positionCS.xy, 0), sun = 0; float3 small = 0; int N = (int)_ShaftP.x; float iN = 1.0/N;
+                float jit = InterleavedGradientNoise(i.positionCS.xy, 0), sun = 0, full = 0; float3 side = normalize(cross(_SunDir.xyz, float3(.03, 1, .02))), over = cross(side, _SunDir.xyz); float3 small = 0; int N = (int)_ShaftP.x; float iN = 1.0/N;
                 [loop] for (int k = 0; k < N; k++)
                 {   // short steps near the eye, long ones far away
                     float q = (k+jit)*iN, at = reach*q*q, wide = reach*2*q*iN; float3 p = eye+v*at; float up = max(p.y-_WaterY, 0);
@@ -39,10 +39,13 @@ Shader "Hidden/Bail/Shafts"
                     { float4 sc = TransformWorldToShadowCoord(p); lit = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, sc.xyz); lit = (sc.z <= 0 || sc.z >= 1) ? 1 : lit; }
                     #endif
                     float4 n = Noise3(p+float3(_Time.y*.5, 0, _Time.y*.3), .023); float dens = (.35+1.5*n.r*n.r)*exp(-up*_FogP.y*1.2)*wide; float bank = _FogP.w*exp(-up*.55)*smoothstep(.42, .75, n.r*.6+n.g*.4)*wide;
-                    sun += (dens+bank*2)*lit*exp(-at*.022); small += (dens+bank)*(LampLight(p, 0)*1.6+GlimLight(p, 0)*.5+_BeamCol.rgb*BeamAt(p)*2.4);
+                    // gaps in the cloud: a pattern that does not change along the sun's rays, so it stands in the air as streaks
+                    { float2 q = float2(dot(p, side), dot(p, over))*.0135+_SkyP.w*.8; float gap = Noise2(q).r*.62+Noise2(q*2.7+.31).r*.38; lit *= lerp(1, smoothstep(.44, .60, gap), _AirP.z); }
+                    { float w = (dens+bank*2)*exp(-at*.018); sun += w*lit; full += w; } small += (dens+bank)*(LampLight(p, 0)*1.6+GlimLight(p, 0)*.5+_BeamCol.rgb*BeamAt(p)*2.4);
                 }
-                float c = dot(v, _SunDir.xyz), g = .58, ph = min((1-g*g)/pow(max(1+g*g-2*g*c, .02), 1.5)*.25, 1.25)+.07;
-                return float4(_SunCol.rgb*sun*_FogP.z*ph+small*(.012+_FogP.x*1.5), len);
+                // only what is brighter than evenly half-lit air shows: streaks, not a veil. Seen best with the sun ahead, a little from the side
+                float c = saturate(dot(v, _SunDir.xyz)), c4 = c*c*c*c, ph = .13+.42*c4*c+.40*c4*c4*c4*c4; sun = max(sun-full*.30, 0)*1.43;
+                return float4(_SunCol.rgb*sun*_FogP.z*ph+small*_AirP.w*.01, len);
             }
             ENDHLSL
         }

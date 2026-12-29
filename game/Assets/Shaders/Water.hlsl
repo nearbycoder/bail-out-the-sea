@@ -72,10 +72,47 @@ float Glint(float3 n, float3 v, float rough)
     float f = .02+.98*pow(1-saturate(dot(v, h)), 5); return min(a*a/(3.14159*d*d)*f/(4*max(nl*nv+.04, .04))*nl, 60);
 }
 /// The same for a small light in direction l.
-float Glint2(float3 n, float3 v, float3 l, float rough) { float3 h = normalize(v+l); float a = rough*rough, nh = saturate(dot(n, h)), d = nh*nh*(a*a-1)+1; return min(a*a/(3.14159*d*d)*.06*saturate(dot(n, l)), 12); }
+float Glint2(float3 n, float3 v, float3 l, float rough) { float3 h = normalize(v+l); float a = rough*rough, nh = saturate(dot(n, h)), d = nh*nh*(a*a-1)+1; return min(a*a/(3.14159*d*d)*(.05+.95*pow(1-saturate(dot(v, h)), 5))*saturate(dot(n, l)*4), 14); }
+/// The lamp in the boat and the small lights, seen again in the water: a hard core and a soft road. Water has no lit side of its own, so this is all a lamp does on it from above.
+float3 LampsOn(float3 ws, float3 n, float3 v, float rough)
+{
+    float3 l = _LampPos.xyz-ws; float d = max(length(l), .01); l /= d; float3 c = _LampCol.rgb*(Glint2(n, v, l, rough+.07)+Glint2(n, v, l, .34)*.5)*saturate(1.25-d/max(_LampPos.w, .01))*step(.01, _LampPos.w);
+    #if !_LITE
+    [loop] for (int i = 0; i < GLIMS; i++) { float r = _Glim[i].w*2.6; l = _Glim[i].xyz-ws; d = max(length(l), .01); [branch] if (d < r) { l /= d; c += _GlimCol[i].rgb*(Glint2(n, v, l, rough+.09)+Glint2(n, v, l, .32)*.5)*saturate(1.2-d/r); } }
+    #endif
+    return c;
+}
 float Schlick(float c) { float k = 1-saturate(c), k2 = k*k; return .02+.98*k2*k2*k; }
 /// The colour of foam: white, lit softly from all round.
 float3 FoamCol(float3 n, float shade) { return (_SunCol.rgb*(.22+.45*saturate(dot(n, _SunDir.xyz)))*shade+Ambient(half3(n))*.85)*float3(.90, .96, .97); }
+
+/// The picture of the solids behind this place. Asks for the full size outright, so it may be used inside a branch.
+float3 SceneAt(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv), _CameraOpaqueTexture_TexelSize.xy), 0).rgb; }
+/// Takes the air off a colour again that was already seen through this much of it.
+float3 Unfog(float3 c, float3 air, float f) { return max(c-air*f, 0)/(1-f); }
+/// The mirrored world in the direction the water really throws the eye: the place some metres along the bounced ray, looked up in the mirror's picture. Tall things stretch by themselves.
+float4 Mirrored(float3 ws, float3 r, float dist, float blur)
+{
+    float3 at = float3(ws.x, _WaterY, ws.z)+r*(5+dist*.85); float4 q = mul(_ReflectM, float4(at, 1)); float2 m = q.xy/max(q.w, .01), e = smoothstep(-.12, -.01, m)*smoothstep(-.12, -.01, 1-m); m = clamp(m, .004, .996); float lod = .4+blur*3.2;
+    #if _LITE
+    float3 c = SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, m, lod+.6).rgb;
+    #else
+    float up = .004+.045*blur; float3 c = SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, m, lod).rgb*.4+SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, saturate(m+float2(0, up)), lod+.4).rgb*.3+SAMPLE_TEXTURE2D_LOD(_Reflect, sampler_Reflect, saturate(m-float2(0, up)), lod+.4).rgb*.3;
+    #endif
+    return float4(c, e.x*e.y);
+}
+/// What lies under the surface at this place in the picture, without the air in front of it. own: how far the surface is, ray: metres along the ray per metre of depth. t: metres of water in front of it.
+/// Where there is no bottom, or only haze where the bottom should be, the colour of the water itself: so the end of the land under water never shows as an edge.
+float3 Below(float2 uv, float3 ws, float own, float ray, float3 v, float3 air, float3 body, out float t)
+{
+    float raw = SampleSceneDepth(uv); t = max(LinearEyeDepth(raw, _ZBufferParams)-own, 0)*ray; float f = min(FogAmount(ws-v*t), .95);
+#if UNITY_REVERSED_Z
+    float gone = step(raw, 1e-6);
+#else
+    float gone = step(1-1e-6, raw);
+#endif
+    return lerp(Unfog(SceneAt(uv), air, f), body, max(gone, smoothstep(.35, .75, f)*saturate(t*.12)));
+}
 
 // ---------- a lump of water in the air ----------
 /// What is behind it: the picture with the sea in it, or a guess while the mirror camera draws.
@@ -86,11 +123,12 @@ float3 Lump(float2 uv, float3 ws, float3 n, float3 v, float thick, float foam, f
     float nv = saturate(dot(n, v)); float3 vn = mul((float3x3)UNITY_MATRIX_V, n); float2 bend = vn.xy; bend.x *= _ScreenParams.y/_ScreenParams.x;
     // A drop is a strong lens: at its middle you see straight through, at its edge the far side turned over.
     float edge = 1-nv; float2 off = -bend*size*(.55+1.35*edge*edge); float3 c; if (_InMirror > .5) c = Behind(uv, -v, 0); else { c.r = Behind(uv+off*.96, -v, ice*2).r; c.g = Behind(uv+off, -v, ice*2).g; c.b = Behind(uv+off*1.04, -v, ice*2).b; }
-    float3 left = exp(-min(thick, .9)*(float3(2.6, .55, .42)+_WaterAbs.rgb*1.4)); float light = dot(_SunCol.rgb, .3); float3 own = float3(.012, .085, .105)*(_SunCol.rgb*.16+Ambient(half3(0, 1, 0))*.7)+_WaterDeep.rgb*.55; c = c*left+own*(1-left);
+    // A bucketful of sea is still the sea: it takes the red out of whatever stands behind it and has a colour of its own, deeper than so little water really would. That is what lets you follow it against the haze.
+    float3 left = exp(-(min(thick, .8)*2.3+.07)*(float3(2.7, .62, .46)+_WaterAbs.rgb*1.4)), own = float3(.008, .125, .150)*(_SunCol.rgb*.20+Ambient(half3(0, 1, 0))*.8+LampLight(ws, 0)*.7)+_WaterDeep.rgb*.6; c = c*left+own*(1-left); c *= 1-.42*smoothstep(.45, .78, edge)*(1-smoothstep(.86, 1, edge));
     // Sunlight gathered on the side away from the sun: the bright crescent inside every drop.
     float in1 = saturate(dot(n, -_SunDir.xyz)*.62+.38); float3 r2 = refract(-v, n, .75); float cr = pow(saturate(dot(r2, _SunDir.xyz)), 40)*.9+pow(in1, 9)*.10*(1-nv*.6); c += _SunCol.rgb*cr*float3(.62, 1, .92)*exp(-thick*float3(1.1, .2, .16))*lerp(1, LAB_SSS, .75);
     float3 r = reflect(-v, n); float fr = Schlick(nv)*.9; float3 sky = SkyBase(normalize(float3(r.x, abs(r.y)*.96+.04, r.z))); sky = lerp(_WaterDeep.rgb*1.2+_Horizon.rgb*.12, sky, smoothstep(-.35, .12, r.y)); c = lerp(c, sky, saturate(fr*lerp(.55, 1, LAB_RIM)));
     float3 nn = n; c += _SunCol.rgb*(Glint(nn, v, .16+.25*ice)+pow(saturate(dot(r, _SunDir.xyz)), 260)*5); c += LampLight(ws, n)*(.10+.5*fr)+GlimLight(ws, n)*(.08+.5*fr); c += _SkyGlow.rgb*pow(edge, 4)*.12*LAB_RIM;
-    float3 w = FoamCol(n, 1); return lerp(c, w, saturate(foam));
+    float3 w = FoamCol(n, 1)+(LampLight(ws, 0)+GlimLight(ws, 0))*.8; return lerp(c, w, saturate(foam));
 }
 #endif

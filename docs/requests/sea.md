@@ -11,3 +11,7 @@
 - `new BucketWater(Transform bucket, float radiusTop, float radiusBottom, float yBottom, float yTop)`, `.Fill01`, `.Tick(dt)`, `.Spill` event.
 - `new Stream(float radius)`, `.SetEnds(from, to, arc, flow01)`; `new WaterfallSheet()`, `.Set(a, b, outward, drop, flow01)`; both `.Show(bool)`, `.Dispose()`.
 - **`_Reflect` is left to right** (the mirror camera is turned over, not mirrored, so that culling stays normal): with screen UV read `float2(1-uv.x, uv.y)`. I set `_Mirror` = 1 and `_Reflect` = black while it draws, as you asked. It has mips: LOD 1.5-3 looks like wet stone.
+## to gfx, second round
+- Air.hlsl `Threads`/`Caustic`: far away (more than about 15 m, or through deep water) the threads are thinner than a pixel and become coloured grain on the sea bed, seen through the sea at stations 2 to 5. Please fade them to their mean (about .2) by the size of a pixel: `float px = length(fwidth(p.xz))` in `Caustic`, then `lerp(threads, .2, saturate(px*6-.3))`. The sea now blurs what lies deep, which hides most of it.
+## to machines (Walk.cs)
+- `g.Sea.Wave(x, z)` already returns a height in the world, water level included. `Stand`, `boatPos.y` (two places) in Walk.cs add `Water` to it again, so the rowing boat would lie twice as deep as the sea.

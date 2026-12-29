@@ -11,6 +11,7 @@ namespace Bail
             readonly string name; readonly AudioSource a, b; AudioClip clip; bool useB, asked; public float Want, Pitch = 1; float now; const float Over = 1f, Ahead = .6f;
             public Loop(string n, Transform root) { name = n; a = Make(n, root); b = Make(n, root); }
             static AudioSource Make(string n, Transform root) { var o = new GameObject("loop " + n); o.transform.SetParent(root, false); var s = o.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 0; s.priority = 20; s.volume = 0; return s; }
+            public bool Heard => a.isPlaying || b.isPlaying;
             public void Tick(float dt, float volume)
             {
                 now = Mathf.MoveTowards(now, Want, dt * (Want > now ? .7f : .45f));
@@ -28,6 +29,8 @@ namespace Bail
         public float Roar; float busy, gull = 6, buoy = 25, small = 4, whale = 40, drained;
         /// <summary>0 alone with a bucket, 1 everything running. Brings in layers of the music.</summary>
         public float Activity { get; private set; }
+        /// <summary>For tests: which textures are heard.</summary>
+        public string Playing { get { string s = ""; foreach (var l in loops) if (l.Value.Heard) s += l.Key + " "; return s.Trim(); } }
         public Ambience(Game g, Transform root, Sound s) { this.g = g; snd = s; Loop L(string n) { var l = new Loop(n, root); loops[n] = l; return l; } sea = L("sea"); wind = L("wind"); deep = L("deep"); rumble = L("rumble"); engine = L("engine"); murmur = L("murmur"); squall = L("squall"); beam = L("beam"); tide = L("tide"); }
         /// <summary>The plug is out.</summary>
         public void Out() { Drain = true; drained = 0; }

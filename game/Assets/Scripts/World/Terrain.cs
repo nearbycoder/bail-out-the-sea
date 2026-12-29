@@ -10,8 +10,8 @@ namespace Bail
     public sealed class Terrain
     {
         const float Chunk = 128, X0 = -768, Z0 = -640; const int CX = 12, CZ = 17;
-        [StructLayout(LayoutKind.Sequential)] struct V { public Vector3 P, N; public Color32 C, T; }
-        static readonly VertexAttributeDescriptor[] Form = { new(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3), new(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4) };
+        [StructLayout(LayoutKind.Sequential)] internal struct V { public Vector3 P, N; public Color32 C, T; }
+        internal static readonly VertexAttributeDescriptor[] Form = { new(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3), new(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4) };
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers;
         sealed class Tile { public GameObject Go; public Mesh Mesh; public float Step; }
         sealed class Cell { public int I, J; public Tile Far; public Tile[] Near; public bool Open; }
@@ -123,6 +123,14 @@ namespace Bail
             foreach (var q in paved) { float dx = x - q.C.x, dz = z - q.C.y, u = Mathf.Abs(dx * q.Cos - dz * q.Sin), v = Mathf.Abs(dx * q.Sin + dz * q.Cos); float f = Sm(1.5f, -1.5f, Mathf.Max(u - q.H.x, v - q.H.y)); if (f <= 0) continue; rk *= 1 - f; sd *= 1 - f; si *= 1 - f; gr *= 1 - f; Color to = cob; if (q.Layer == 12) { sd += f; to = sand; } else if (q.Layer == 14) { si += f; to = earth; } else if (q.Layer == 15) { gr += f; to = Color.Lerp(dry, lush, green); } c = Color.Lerp(c, to * (.9f + .2f * mid), f); }
             float ao = Mathf.Clamp(1 - Mathf.Clamp01(round * 1.1f) * .5f - Mathf.Clamp01(tight * 1.6f) * .35f + Mathf.Clamp(-round, 0, .3f) * .3f - recess * .5f, .22f, 1);
             return new V { P = p, N = n, C = new Color32(B(c.r), B(c.g), B(c.b), B(ao)), T = new Color32(B(sd), B(rk), B(si), B(gr)) };
+        }
+        /// <summary>What a point of a free-standing rock looks like (Crag.cs): beds of different stone, weed and silt on what is level, pale runs under the edge of the top. dent: how deep in a crack it lies, low: shade at the foot, edge: 0 at the top edge, 1 from seven metres down.</summary>
+        internal static V Rock(Vector3 p, Vector3 n, float dent, float low, float edge)
+        {
+            float x = p.x, y = p.y, z = p.z, mid = N(x + y * .4f, z + y * .3f, .07f, 20), small = N(x + y, z - y * .6f, .31f, 33), level = Sm(.52f, .80f, n.y + (small - .5f) * .3f); Color rock = Color.Lerp(rockWarm, rockGreen, Sm(330, 400, z) * (1 - Sm(440, 520, z)) * .6f); rock = Color.Lerp(rock, rockBlue, Sm(560, 700, z)); rock = Color.Lerp(rock, basalt, Sm(760, 860, z)); rock = Color.Lerp(rock, ember, Sm(815, 860, z) * (1 - Sm(905, 940, z)) * mid * .8f);
+            float band = N(0, y + N(x, z, .02f, 7) * 24, .13f, 3), thin = N(2, y + N(x, z, .03f, 7) * 9, .62f, 9); rock *= .66f + .52f * band + .22f * thin; rock = Color.Lerp(rock, new Color(rock.r * 1.12f, rock.g * .96f, rock.b * .82f), Sm(.5f, .7f, thin)); float weed = Sm(.42f, .68f, mid * .7f + N(x, z + y, .19f, 5) * .5f) * (1 - Sm(380, 640, -y)); rock = Color.Lerp(rock, Hex(0x53663a), weed * .5f * (1 - level));
+            float run = Sm(.55f, .78f, N(x * 1.7f + z, z * 1.3f - x, .33f, 71)) * (1 - edge) * (1 - level) * Sm(-260, -120, y); rock = Color.Lerp(rock, Hex(0xd8d2c0), run * .75f); Color top = Color.Lerp(Hex(0x6f7f45), Hex(0x9a8a55), mid); top = Color.Lerp(top, pale, Sm(440, 500, z) * (1 - Sm(540, 600, z)) * .7f); top = Color.Lerp(top, silt, Sm(560, 680, z)); top = Color.Lerp(top, garden, Sm(800, 940, z)); var c = Color.Lerp(rock, top, level) * (.86f + .28f * small); float gr = level * (1 - Sm(300, 640, -y)), ao = Mathf.Clamp(low * (1 - dent * .62f) * (.75f + .25f * Mathf.Clamp01(n.y + 1)), .2f, 1);
+            return new V { P = p, N = n, C = new Color32(B(c.r), B(c.g), B(c.b), B(ao)), T = new Color32(0, B(1 - level), B(level - gr), B(gr)) };
         }
         static byte B(float v) => (byte)(Mathf.Clamp01(v) * 255 + .5f);
 

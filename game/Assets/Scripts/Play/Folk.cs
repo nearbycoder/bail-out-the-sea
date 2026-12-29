@@ -26,7 +26,7 @@ namespace Bail
         public void Cheer(float dt) { float t = Time.time * 10 + Seed; Pose(165 + Mathf.Sin(t) * 12, 165 - Mathf.Sin(t) * 12, 0, -16, -4, Mathf.Abs(Mathf.Sin(t * .6f)) * .16f, dt, 14, 16); }
         public void Step(float phase, float speed, float dt) { float s = Mathf.Sin(phase), k = Mathf.Clamp01(speed / 1.6f); Pose(s * 38 * k, -s * 38 * k, 0, 0, 4 * k, Mathf.Abs(Mathf.Cos(phase)) * .05f * k, dt, 16); if (T) { var e = T.localEulerAngles; T.localRotation = Quaternion.Euler(0, e.y, Mathf.Sin(phase) * 3.4f * k); } }
         /// <summary>a -1..1: where the pump handle is.</summary>
-        public void Pump(float a, float hurry) { float dt = Time.deltaTime; Pose(84 + a * 26, 84 + a * 26, 0, 4 - a * 6, 12 - a * 9, .03f * a, dt, 20, 0); }
+        public void Pump(float a, float hurry) { float dt = Time.deltaTime; Pose(134 - a * 20, 134 - a * 20, 0, 2 + a * 12, 7 + a * 5, -.03f * a, dt, 20, 0); }
         public void Tea(float dt) { float t = Time.time * .5f + Seed; bool sip = t % 3 > 2.2f; Pose(8, sip ? 118 : 72, Mathf.Sin(t * .4f) * 26, sip ? -12 : 3, 0, 0, dt, 5); }
         public void Pass(float t, float dt) { float s = Mathf.Sin(t); Pose(58 + s * 12, 58 + s * 12, s * 34, 4, 5, Mathf.Abs(s) * .02f, dt, 14, 0); if (Body) { var y = Quaternion.Euler(0, s * 26, 0); Body.localRotation = y * Body.localRotation; } }
     }
@@ -41,11 +41,11 @@ namespace Bail
         Game g; Transform root; readonly List<Person> near = new(); readonly List<Gull> gulls = new(); Rig pell, chandler; readonly List<Rig> brigade = new(); readonly List<Transform> pails = new(); Transform cat, catHead, catTail; Quaternion cth, ctt; float catT; int catAt;
         const int Near = 12; float placeT; bool raft; int station = -1; float cheer, talk = 9, passT; Transform boatA, boatB; Vector3 pellSpot; int people;
         // the far crowd
-        sealed class Crowd { public Mesh M; public Matrix4x4[] At = new Matrix4x4[512]; public int N; } readonly Crowd[] far = new Crowd[5]; RenderParams farRp; bool farOk;
+        readonly Swarm[] far = new Swarm[5]; bool farOk;
 
         public void Begin(Game game)
         {
-            g = game; root = new GameObject("Folk").transform; for (int i = 0; i < 5; i++) { var m = Cast[i] + "_far"; far[i] = new Crowd { M = Kit.Has(m) ? Kit.Mesh(m) : null }; } farOk = far[0].M != null; if (farOk) farRp = new RenderParams(Kit.Mat) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 9000), shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            g = game; root = new GameObject("Folk").transform; farOk = Kit.Has(Cast[0] + "_far"); if (farOk) for (int i = 0; i < 5; i++) far[i] = new Swarm(Cast[i] + "_far", 1, 240);
             for (int i = 0; i < 9; i++) { if (!Kit.Has("gull")) break; var u = new Gull { T = Bits.Spawn("gull", root, Vector3.zero), A = i * 2.4f, Rad = 9 + i % 4 * 6, H = 5 + i % 5 * 2.6f, Sp = .28f + i % 3 * .07f, Wait = 6 + i * 7 }; u.L = Bits.Node(u.T, "wingL"); u.R = Bits.Node(u.T, "wingR"); if (u.L) u.ql = u.L.localRotation; if (u.R) u.qr = u.R.localRotation; gulls.Add(u); }
         }
         int Count => Mathf.Max(g.Sim.S.People, 0);
@@ -93,22 +93,27 @@ namespace Bail
         {
             if (pell == null && Kit.Has("pell")) { pell = Rig.Make("pell", root); } if (chandler == null && g.Work.Barge && Kit.Has("folk_d")) { chandler = Rig.Make("folk_d", g.Work.Barge); chandler.T.localPosition = new Vector3(-1.1f, .5f, -.2f); }
             if (chandler != null) { if (g.Cam.Now == CameraRig.Shot.Shop) chandler.Wave(dt, -10); else chandler.Idle(dt); }
-            if (pell == null) return; bool joined = g.Sim.S.Best > 48 || g.Sim.S.Tides > 0; var t = pell.T;
+            if (pell != null && pell.T.gameObject.activeSelf == g.Ending.Running) pell.T.gameObject.SetActive(!g.Ending.Running); if (pell == null || g.Ending.Running) return; bool joined = g.Sim.S.Best > 48 || g.Sim.S.Tides > 0; var t = pell.T;
             if (!joined) { t.position = g.Work.HasRaft ? new Vector3(-5.5f, Map.WallTop, -.6f) : new Vector3(9.4f, Map.WallTop, -1.5f); } else { if (g.Work.HasRaft && g.Work.Root) { var p = g.Work.Root.TransformPoint(2.4f, .5f, 9.2f); t.position = p; } }
             var d = eye - t.position; Face(t, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, dt, 3); if (cheer > 0) pell.Wave(dt); else pell.Idle(dt);
         }
+        // along the short end of the raft: s metres from the Board's mouth, 1.7 m off the planks
+        const float RowYaw = 42.4f; static Vector3 Berth(float s) => new(-6.62f + .738f * s, 0, 5.57f - .674f * s);
+        void Rock(Transform b, float s, float a) { var p = Berth(s); p.y = Bits.Bob(g, g.Work.Root.TransformPoint(p)) * .8f - .17f; b.localPosition = p; b.localRotation = Quaternion.Euler(Mathf.Sin(a * .9f) * 1.5f, RowYaw, Mathf.Sin(a * .7f) * 1.2f); }
         /// <summary>The brigade: two boats of people passing pails to the raft for as long as the rules say they bail.</summary>
         void Brigade(float dt)
         {
-            double rate = g.Sim.BrigadeRate; int want = rate <= 0 ? 0 : Mathf.Clamp(3 + (int)System.Math.Log10(rate + 1) * 2, 3, 7); if (brigade.Count == 0 && want == 0) return;
-            if (boatA == null) { boatA = Bits.Spawn("boat", g.Work.Root, new Vector3(-9.2f, 0, 3.2f), 72); boatB = Bits.Spawn("boat", g.Work.Root, new Vector3(-7.2f, 0, 6.2f), 38); g.Sea.Hull(3, boatA, 1.65f, .58f); g.Sea.Hull(4, boatB, 1.65f, .58f); }
+            double rate = g.Sim.BrigadeRate; int want = rate <= 0 || g.Ending.Running || !g.Work.HasRaft ? 0 : Mathf.Clamp(3 + (int)System.Math.Log10(rate + 1), 3, 6); if (brigade.Count == 0 && want == 0) return;
+            if (boatA == null) { boatA = Bits.Spawn("boat", g.Work.Root, Berth(-.2f), RowYaw); boatB = Bits.Spawn("boat", g.Work.Root, Berth(-4.25f), RowYaw); g.Sea.Hull(3, boatA, 1.65f, .58f); g.Sea.Hull(4, boatB, 1.65f, .58f); }
             while (brigade.Count < want) { int i = brigade.Count; var r = Rig.Make(Cast[(i * 2 + 1) % 5], g.Work.Root); brigade.Add(r); if (i % 2 == 0) pails.Add(Bits.Spawn("pail0", g.Work.Root, Vector3.zero)); }
-            for (int i = 0; i < brigade.Count; i++) brigade[i].T.gameObject.SetActive(i < want); boatA.gameObject.SetActive(want > 0); boatB.gameObject.SetActive(want > 0); if (want == 0) { foreach (var p in pails) p.gameObject.SetActive(false); return; }
-            float a = Time.time; boatA.localPosition = new Vector3(-9.2f, Mathf.Sin(a) * .05f, 3.2f); boatB.localPosition = new Vector3(-7.2f, Mathf.Sin(a + 1) * .05f, 6.2f); float hz = .55f + .12f * Mathf.Log10((float)rate + 1); int was = (int)passT; passT += dt * hz;
-            Vector3 P(int i) { float k = want == 1 ? 0 : i / (want - 1f); return Vector3.Lerp(new Vector3(-9.9f, .32f, 1.9f), new Vector3(-6.2f, .55f, 7.3f), k); }
-            for (int i = 0; i < want; i++) { var r = brigade[i]; r.T.localPosition = P(i) + Vector3.up * Mathf.Sin(a + i) * .03f; r.T.localRotation = Quaternion.Euler(0, 125 + i % 2 * 8, 0); if (cheer > 0) r.Cheer(dt); else r.Pass((passT + i * .5f) * Mathf.PI * 2, dt); }
-            for (int j = 0; j < pails.Count; j++) { var p = pails[j]; p.gameObject.SetActive(j * 2 < want); float f = (passT * .5f + j / (float)pails.Count) % 1 * (want + .2f) - .6f; int i = Mathf.Clamp(Mathf.FloorToInt(f), 0, want - 1); float k = Mathf.Clamp01(f - i); var q = Vector3.Lerp(P(i), P(Mathf.Min(want - 1, i + 1)), Bits.Ease(k)) + new Vector3(.32f, 1.02f + Mathf.Sin(k * Mathf.PI) * .12f, -.32f); if (f < 0) q = P(0) + new Vector3(.5f, Mathf.Lerp(-.2f, 1, Bits.Ease(f + .6f)), -.5f); p.localPosition = q; }
-            if ((int)passT != was) { var from = g.Work.Root.TransformPoint(P(want - 1) + new Vector3(.3f, 1.5f, .1f)); var w = g.Sim.S.Gates; var d = g.Sim.Unlocked(Dest.Gardens) && w.Length > 1 && w[1] > w[0] && was % 2 == 0 ? Dest.Gardens : Dest.Board; g.Machines.Arcs.Gulp(from, g.Work.MouthPos(d) + Vector3.up * .3f, .13f, 8, .08f); }
+            for (int i = 0; i < brigade.Count; i++) brigade[i].T.gameObject.SetActive(i < want); boatA.gameObject.SetActive(want > 0); boatB.gameObject.SetActive(want > 3); if (want == 0) { foreach (var p in pails) p.gameObject.SetActive(false); return; }
+            float a = Time.time; Rock(boatA, -.2f, a); Rock(boatB, -4.25f, a + 1); float hz = .55f + .12f * Mathf.Log10((float)rate + 1); int was = (int)passT; passT += dt * hz;
+            // they stand in two boats moored along the end of the raft, the last one next to the Board's mouth
+            Vector3 P(int i) { int n = want - 1 - i; float s = n < 3 ? 1f - n * 1.2f : -3.05f - (n - 3) * 1.2f; var b = n < 3 ? boatA : boatB; return Berth(s) + Vector3.up * (b.localPosition.y + .165f); }
+            var front = Quaternion.Euler(0, RowYaw + 180, 0) * Vector3.forward; float face = RowYaw + 180;
+            for (int i = 0; i < want; i++) { var r = brigade[i]; r.T.localPosition = P(i); r.T.localRotation = Quaternion.Euler(0, face, 0); if (cheer > 0) r.Cheer(dt); else r.Pass((passT + i * .5f) * Mathf.PI * 2, dt); }
+            for (int j = 0; j < pails.Count; j++) { var p = pails[j]; p.gameObject.SetActive(j * 2 < want); float f = (passT * .5f + j / (float)pails.Count) % 1 * (want + .2f) - .6f; int i = Mathf.Clamp(Mathf.FloorToInt(f), 0, want - 1); float k = Mathf.Clamp01(f - i); var q = Vector3.Lerp(P(i), P(Mathf.Min(want - 1, i + 1)), Bits.Ease(k)) + front * .5f + Vector3.up * (1.02f + Mathf.Sin(k * Mathf.PI) * .12f); if (f < 0) q = P(0) + front * .85f + Vector3.up * Mathf.Lerp(-.1f, 1, Bits.Ease(f / .6f + 1)); p.localPosition = q; }
+            if ((int)passT != was) { var from = g.Work.Root.TransformPoint(P(want - 1) + new Vector3(.2f, 1.4f, .3f)); var w = g.Sim.S.Gates; var d = g.Sim.Unlocked(Dest.Gardens) && w.Length > 1 && w[1] > w[0] && was % 2 == 0 ? Dest.Gardens : Dest.Board; g.Machines.Arcs.Gulp(from, g.Work.MouthPos(d) + Vector3.up * .3f, .13f, 8, .08f); }
         }
         // ---- gulls: circle, glide, come down on something, complain
         void Gulls(float dt, Vector3 eye)
@@ -130,7 +135,7 @@ namespace Bail
         void Cat(float dt)
         {
             if (cat == null) { if (!Kit.Has("cat")) return; cat = Bits.Spawn("cat", root, Vector3.zero); catHead = Bits.Node(cat, "head"); catTail = Bits.Node(cat, "tail"); if (catHead) cth = catHead.localRotation; if (catTail) ctt = catTail.localRotation; }
-            catT -= dt; if (catT < 0) { catT = Random.Range(25f, 50f); catAt = Random.Range(0, 4); } var r = g.Work.Root; Vector3 p = catAt switch { 1 when g.Work.HasRaft => r.TransformPoint(1.5f, .5f, 6.4f), 2 when g.Machines.At(0) => g.Machines.At(0).TransformPoint(1.2f, .05f, .9f), 3 when g.Work.Barge => g.Work.Barge.TransformPoint(1.4f, 1.15f, .9f), _ => r.TransformPoint(-1.45f, .62f, 0) }; if ((cat.position - p).sqrMagnitude > 1) cat.position = p; else cat.position = p;
+            if (cat.gameObject.activeSelf == g.Ending.Running) cat.gameObject.SetActive(!g.Ending.Running); if (g.Ending.Running) return; catT -= dt; if (catT < 0) { catT = Random.Range(25f, 50f); catAt = Random.Range(0, 4); } var r = g.Work.Root; Vector3 p = catAt switch { 1 when g.Work.HasRaft => r.TransformPoint(1.5f, .5f, 6.4f), 2 when g.Machines.At(0) => g.Machines.At(0).TransformPoint(1.2f, .05f, .9f), 3 when g.Work.Barge => g.Work.Barge.TransformPoint(1.4f, 1.15f, .9f), _ => r.TransformPoint(-1.45f, .62f, 0) }; if ((cat.position - p).sqrMagnitude > 1) cat.position = p; else cat.position = p;
             var d = g.Hand.Busy ? g.Hand.Target - p : (g.Cam.Cam ? g.Cam.Cam.transform.position - p : Vector3.forward); Face(cat, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, dt, 1.5f); float t = Time.time; if (catTail) catTail.localRotation = Quaternion.Euler(0, Mathf.Sin(t * 1.4f) * 24, 0) * ctt; if (catHead) catHead.localRotation = Quaternion.Euler(Mathf.Sin(t * .6f) * 8, Mathf.Sin(t * .43f) * 26, 0) * cth;
         }
         public Transform CatT => cat; public Rig Pell => pell;
@@ -138,12 +143,12 @@ namespace Bail
         // ---- the town filling up behind you, drawn in five calls
         int farI, farDry = -9; void FarCrowd(float dt, Vector3 eye)
         {
-            if (!farOk) return; int dry = Dry(), want = Mathf.Clamp(Count - Near, 0, 900); if (dry != farDry || want < farI) { farDry = dry; farI = 0; for (int i = 0; i < 5; i++) far[i].N = 0; }
+            if (!farOk) return; int dry = Dry(), want = Mathf.Clamp(Count - Near, 0, (int)(900 * g.Env.Swarm)); if (dry != farDry || want < farI) { farDry = dry; farI = 0; for (int i = 0; i < 5; i++) far[i].Clear(); }
             for (int k = 0; k < 14 && farI < want; k++, farI++)                          // a few each frame: finding a dry, flat place takes a moment
             {
-                int i = farI, st = dry < 0 ? -1 : dry - i % (dry + 1); var p = st < 0 || i % 9 == 0 ? new Vector3(17 + i * 7.3f % 130 * (i % 2 == 0 ? 1 : -1), Map.WallTop, -1 - i % 3 * 1.2f) : SpotAt(st, 12 + i / (dry + 1)); if (p == Vector3.zero) continue; var c = far[i % 5]; if (c.N < 512) c.At[c.N++] = Matrix4x4.TRS(p, Quaternion.Euler(0, i * 137.5f % 360, 0), Vector3.one * (.94f + i % 7 * .02f));
+                int i = farI, st = dry < 0 ? -1 : dry - i % (dry + 1); var p = st < 0 || i % 9 == 0 ? new Vector3(17 + i * 7.3f % 130 * (i % 2 == 0 ? 1 : -1), Map.WallTop, -1 - i % 3 * 1.2f) : SpotAt(st, 12 + i / (dry + 1)); if (p == Vector3.zero) continue; far[i % 5].Add(Matrix4x4.TRS(p, Quaternion.Euler(0, i * 137.5f % 360, 0), Vector3.one * (.94f + i % 7 * .02f)));
             }
-            for (int i = 0; i < 5; i++) if (far[i].N > 0) Graphics.RenderMeshInstanced(farRp, far[i].M, 0, far[i].At, far[i].N);
+            var cam = g.Cam.Cam; if (cam) for (int i = 0; i < 5; i++) far[i].Draw(cam);
         }
 
         // ---- talk

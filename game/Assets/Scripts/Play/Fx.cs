@@ -8,6 +8,8 @@ namespace Bail
         Game g; Transform root; ParticleSystem drops, beads, sheet, mist, foam, spark, steam, leaf, dust, coin, ring; readonly List<ParticleSystem> all = new(); static Shader shader; ParticleSystem.EmitParams ep; System.Random rng = new(7);
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a); static readonly int SunCol = Shader.PropertyToID("_SunCol"), FogCol = Shader.PropertyToID("_FogCol");
         public static Texture2D Dot, Soft, Puff, Drop, Star, LeafT, CoinT, CrownT; static Texture2D ringT, spiralT;
+        /// <summary>A plain round bead, for the dotted path.</summary>
+        public static Texture2D Bead { get { Paint(); return beadT; } } static Texture2D beadT;
         public static Texture2D RingT { get { Paint(); return ringT; } } public static Texture2D Spiral { get { Paint(); return spiralT; } }
 
         public void Begin(Game game)
@@ -41,7 +43,7 @@ namespace Bail
         Color sun = Color.white, air = new(.6f, .75f, .8f); Color Water(float bright, float a) { var c = Color.Lerp(air, sun, bright); c.a = a; return c; }
         void Emit(ParticleSystem p, Vector3 at, Vector3 v, float size, float life, Color c, float rot = 0) { ep = default; ep.position = at; ep.velocity = v; ep.startSize = size; ep.startLifetime = life; ep.startColor = c; ep.rotation = rot; p.Emit(ep, 1); }
         void EmitWide(ParticleSystem p, Vector3 at, Vector3 v, Vector3 size, float life, Color c) { ep = default; ep.position = at; ep.velocity = v; ep.startSize3D = size; ep.startLifetime = life; ep.startColor = c; p.Emit(ep, 1); }
-        float Few => g.Set.Quality == 0 ? .5f : 1; int N(float n) => Mathf.Max(1, Mathf.RoundToInt(n * Few));
+        float Few => g.Env.Tier == 0 ? .5f : 1; int N(float n) => Mathf.Max(1, Mathf.RoundToInt(n * Few));
 
         /// <summary>Size 0..1: 0.2 is a pail, 1 a swimming pool. On water it throws up a crown and leaves foam; elsewhere it bursts and runs.</summary>
         public void Splash(Vector3 p, float size, bool water)
@@ -86,7 +88,7 @@ namespace Bail
         {
             var s = Shader.GetGlobalColor(SunCol); var f = Shader.GetGlobalColor(FogCol); if (s.maxColorComponent > .01f) { float m = s.maxColorComponent; sun = Color.Lerp(Color.white, s / m, .55f) * Mathf.Clamp(m, .35f, 1.15f); } if (f.maxColorComponent > .01f) air = Color.Lerp(f, Color.white * Mathf.Clamp(f.maxColorComponent, .2f, .9f), .3f);
             var cam = g.Cam.Cam ? g.Cam.Cam.transform : null; if (!cam) return; float half = Mathf.Tan(g.Cam.Cam.fieldOfView * .5f * Mathf.Deg2Rad), portrait = Mathf.Clamp(g.Cam.Cam.aspect < 1 ? 1.25f : 1, 1, 1.3f);
-            foreach (var n in nums) { if (!n.T.gameObject.activeSelf) continue; n.Age += dt; if (n.Age >= n.Life) { n.T.gameObject.SetActive(false); continue; } n.Punch = Mathf.Max(0, n.Punch - dt * 5); float k = n.Age / n.Life, rise = 1 - (1 - k) * (1 - k); n.T.position = n.At + Vector3.up * (.5f + rise * 1.3f); n.T.rotation = cam.rotation; float d = Vector3.Dot(n.T.position - cam.position, cam.forward), sc = d * half * .115f * n.Size * portrait * g.Set.TextSize * (Mathf.Min(1, n.Age * 14) + Mathf.Sin(Mathf.Min(1, n.Punch) * Mathf.PI) * .22f); n.T.localScale = Vector3.one * Mathf.Max(.001f, sc); float a = Mathf.Clamp01((1 - k) * 3.5f); var c = n.C; c.a = a; n.M.color = c; c = Ink; c.a *= a; n.S.color = c; }
+            foreach (var n in nums) { if (!n.T.gameObject.activeSelf) continue; n.Age += dt; if (n.Age >= n.Life) { n.T.gameObject.SetActive(false); continue; } n.Punch = Mathf.Max(0, n.Punch - dt * 5); float k = n.Age / n.Life, rise = 1 - (1 - k) * (1 - k); n.T.position = n.At + Vector3.up * (.5f + rise * 1.3f); n.T.rotation = cam.rotation; float d = Vector3.Dot(n.T.position - cam.position, cam.forward), sc = d * half * .185f * n.Size * portrait * g.Set.TextSize * (Mathf.Min(1, n.Age * 14) + Mathf.Sin(Mathf.Min(1, n.Punch) * Mathf.PI) * .22f); n.T.localScale = Vector3.one * Mathf.Max(.001f, sc); float a = Mathf.Clamp01((1 - k) * 3.5f); var c = n.C; c.a = a; n.M.color = c; c = Ink; c.a *= a; n.S.color = c; }
         }
         public void Clear() { foreach (var p in all) p.Clear(); foreach (var n in nums) n.T.gameObject.SetActive(false); }
 
@@ -96,19 +98,22 @@ namespace Bail
         static float Fbm(float x, float y) => Noise(x, y) * .5f + Noise(x * 2.1f + 7, y * 2.1f) * .27f + Noise(x * 4.3f, y * 4.3f + 3) * .15f + Noise(x * 8.7f, y * 8.7f) * .08f;
         delegate Color Px(float x, float y);
         static Texture2D Draw(string name, int n, Px f) { var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear }; var c = new Color[n * n]; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) c[y * n + x] = f((x + .5f) / n * 2 - 1, (y + .5f) / n * 2 - 1); t.SetPixels(c); t.Apply(true, true); return t; }
+        /// <summary>0 below a, 1 above b, smooth between. (Mathf.SmoothStep takes its arguments in another order and never reaches 0 or 1 here: with it coins, leaves and splash crowns were painted almost clear.)</summary>
+        static float SS(float a, float b, float x) { x = Mathf.Clamp01((x - a) / (b - a)); return x * x * (3 - 2 * x); }
         static Color Wh(float a, float l = 1) => new(l, l, l, Mathf.Clamp01(a));
         static void Paint()
         {
-            if (Dot) return; Dot = Draw("dot", 64, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), hi = Mathf.Exp(-((x + .3f) * (x + .3f) + (y - .35f) * (y - .35f)) * 14), rim = Mathf.SmoothStep(.35f, .85f, r); return Wh(Mathf.SmoothStep(1, .8f, r) > 0 ? (1 - Mathf.SmoothStep(.8f, .98f, r)) * (.45f + rim * .4f + hi) : 0, .78f + hi * .6f + rim * .15f); });
+            if (Dot) return; Dot = Draw("dot", 64, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), hi = Mathf.Exp(-((x + .3f) * (x + .3f) + (y - .35f) * (y - .35f)) * 14), rim = SS(.35f, .85f, r); return Wh(SS(1, .8f, r) > 0 ? (1 - SS(.8f, .98f, r)) * (.45f + rim * .4f + hi) : 0, .78f + hi * .6f + rim * .15f); });
+            beadT = Draw("bead", 64, (x, y) => Wh(1 - SS(.78f, .96f, Mathf.Sqrt(x * x + y * y))));
             Soft = Draw("soft", 64, (x, y) => { float r = Mathf.Clamp01(1 - Mathf.Sqrt(x * x + y * y)); return Wh(r * r * (3 - 2 * r)); });
-            Puff = Draw("puff", 128, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), n = Fbm(x * 2.2f + 11, y * 2.2f + 5); return Wh(Mathf.SmoothStep(0, 1, Mathf.Clamp01((1 - r) * 1.5f - (1 - n) * .75f + .12f)) * Mathf.Clamp01((1 - r) * 4), .82f + n * .3f + y * .1f); });
-            Drop = Draw("drop", 64, (x, y) => { float w = .55f * Mathf.Sqrt(Mathf.Clamp01(1 - y * y)) * (y > 0 ? 1 - y * .55f : 1), e = Mathf.Abs(x) / Mathf.Max(.02f, w); return Wh((1 - Mathf.SmoothStep(.7f, 1, e)) * (.55f + e * .4f) * (1 - Mathf.SmoothStep(.9f, 1, Mathf.Abs(y))), .8f + (x < -.05f && y < .2f ? .3f : 0)); });
+            Puff = Draw("puff", 128, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), n = Fbm(x * 2.2f + 11, y * 2.2f + 5); return Wh(SS(0, 1, Mathf.Clamp01((1 - r) * 1.5f - (1 - n) * .75f + .12f)) * Mathf.Clamp01((1 - r) * 4), .82f + n * .3f + y * .1f); });
+            Drop = Draw("drop", 64, (x, y) => { float w = .55f * Mathf.Sqrt(Mathf.Clamp01(1 - y * y)) * (y > 0 ? 1 - y * .55f : 1), e = Mathf.Abs(x) / Mathf.Max(.02f, w); return Wh((1 - SS(.7f, 1, e)) * (.55f + e * .4f) * (1 - SS(.9f, 1, Mathf.Abs(y))), .8f + (x < -.05f && y < .2f ? .3f : 0)); });
             Star = Draw("star", 64, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), c = Mathf.Exp(-r * r * 26) + Mathf.Exp(-Mathf.Abs(x) * 26) * Mathf.Exp(-Mathf.Abs(y) * 4) * .8f + Mathf.Exp(-Mathf.Abs(y) * 26) * Mathf.Exp(-Mathf.Abs(x) * 4) * .8f; return Wh(c * Mathf.Clamp01((1 - r) * 3)); });
-            LeafT = Draw("leaf", 64, (x, y) => { float w = .42f * Mathf.Pow(Mathf.Clamp01(1 - y * y), .8f) * (1 - y * .25f), e = Mathf.Abs(x) / Mathf.Max(.01f, w), vein = Mathf.Exp(-Mathf.Abs(x) * 40) + .3f * Mathf.Pow(Mathf.Abs(Mathf.Sin((y * 9 + Mathf.Abs(x) * 9))), 12); return Wh(1 - Mathf.SmoothStep(.86f, 1, e), .8f + vein * .35f + (x > 0 ? .1f : -.08f)); });
-            CoinT = Draw("coin", 64, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), rim = Mathf.Exp(-(r - .8f) * (r - .8f) * 160), l = .55f + .45f * Mathf.Clamp01(.5f - x * .6f + y * .6f) + rim * .35f - Mathf.Exp(-(r - .62f) * (r - .62f) * 500) * .3f + (Mathf.Abs(x) < .1f && Mathf.Abs(y) < .38f ? .3f : 0); return Wh(1 - Mathf.SmoothStep(.92f, .98f, r), l); });
+            LeafT = Draw("leaf", 64, (x, y) => { float w = .42f * Mathf.Pow(Mathf.Clamp01(1 - y * y), .8f) * (1 - y * .25f), e = Mathf.Abs(x) / Mathf.Max(.01f, w), vein = Mathf.Exp(-Mathf.Abs(x) * 40) + .3f * Mathf.Pow(Mathf.Abs(Mathf.Sin((y * 9 + Mathf.Abs(x) * 9))), 12); return Wh(1 - SS(.86f, 1, e), .8f + vein * .35f + (x > 0 ? .1f : -.08f)); });
+            CoinT = Draw("coin", 64, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), rim = Mathf.Exp(-(r - .8f) * (r - .8f) * 160), l = .55f + .45f * Mathf.Clamp01(.5f - x * .6f + y * .6f) + rim * .35f - Mathf.Exp(-(r - .62f) * (r - .62f) * 500) * .3f + (Mathf.Abs(x) < .1f && Mathf.Abs(y) < .38f ? .3f : 0); return Wh(1 - SS(.92f, .98f, r), l); });
             ringT = Draw("ring", 256, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x), n = Fbm(Mathf.Cos(a) * 3 + 9, Mathf.Sin(a) * 3 + 9 + r * 4), w = .05f + n * .07f, q = r - .86f + n * .05f; return Wh((q > 0 ? Mathf.Exp(-q * q / (.0006f + w * .012f)) : Mathf.Exp(-q * q / (w * w * 1.6f)) * (.5f + n)) * Mathf.Clamp01((1 - r) * 20)); });
-            spiralT = Draw("spiral", 128, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x), n = Fbm(x * 4 + 3, y * 4 + 9), arm = Mathf.Pow(.5f + .5f * Mathf.Sin(a * 3 + Mathf.Log(r + .06f) * 5 + n * 2.4f), 3); return Wh(arm * (.35f + n) * (1 - Mathf.SmoothStep(.8f, 1, r)) * Mathf.SmoothStep(0, .2f, r)); });
-            CrownT = Draw("crown", 128, (x, y) => { float u = (y + 1) * .5f, n = Fbm(x * 5 + 3, y * 1.4f + 8), fing = .55f + .45f * n + .22f * Mathf.Sin(x * 13 + n * 7), a = (1 - Mathf.SmoothStep(fing * .8f, fing, u)) * (1 - Mathf.SmoothStep(.72f, 1, Mathf.Abs(x) * (1.15f - u * .25f))); float rim = Mathf.SmoothStep(fing * .45f, fing * .85f, u); return Wh(a * (.35f + rim * .6f) * Mathf.Clamp01(u * 5), .85f + rim * .3f + n * .1f); });
+            spiralT = Draw("spiral", 128, (x, y) => { float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x), n = Fbm(x * 4 + 3, y * 4 + 9), arm = Mathf.Pow(.5f + .5f * Mathf.Sin(a * 3 + Mathf.Log(r + .06f) * 5 + n * 2.4f), 3); return Wh(arm * (.35f + n) * (1 - SS(.8f, 1, r)) * SS(0, .2f, r)); });
+            CrownT = Draw("crown", 128, (x, y) => { float u = (y + 1) * .5f, n = Fbm(x * 5 + 3, y * 1.4f + 8), fing = .55f + .45f * n + .22f * Mathf.Sin(x * 13 + n * 7), a = (1 - SS(fing * .8f, fing, u)) * (1 - SS(.72f, 1, Mathf.Abs(x) * (1.15f - u * .25f))); float rim = SS(fing * .45f, fing * .85f, u); return Wh(a * (.35f + rim * .6f) * Mathf.Clamp01(u * 5), .85f + rim * .3f + n * .1f); });
         }
     }
 }

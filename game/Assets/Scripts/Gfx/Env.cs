@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Bail.Rules;
@@ -12,7 +15,8 @@ namespace Bail
         /// <summary>The highest wet line; sinks slowly after the water, so walls dry from the top.</summary>
         public float TideTop;
         /// <summary>The light right now (read only: change it with Mood).</summary>
-        public Mood Now; public Post Lens; public Tiers Tiers;
+        public Mood Now; /// <summary>The same after Tune: what is really on the screen.</summary>
+        public Mood Seen; public Post Lens; public Tiers Tiers;
         /// <summary>0 low .. 3 ultra, as it is running now.</summary>
         public int Tier => Tiers == null ? 2 : Tiers.Tier;
         /// <summary>0..1: how many small things (gulls, grass, bubbles) this machine can carry.</summary>
@@ -73,7 +77,7 @@ namespace Bail
         void House()
         {
             var w = g.Work; bool work = w != null && w.Root && (g.Walk == null || !g.Walk.On_); float night = Mathf.InverseLerp(.16f, .55f, Now.Dark);
-            if (!lampSet) { if (work && w.Boat) { var f = w.Root.forward; lampPos = w.Boat.position + Vector3.up * 2.7f + f * .5f; lampPos.w = 46; lampWant = Color.Lerp(Color.black, new Color(1, .80f, .54f), night) ; lampWant *= 3; lampDir = (f + Vector3.down * .16f).normalized; lampCol.w = .7f; } else lampWant = Color.black; } lampSet = false;
+            if (!lampSet) { if (work && w.Boat) { var f = w.Root.forward; lampPos = w.Boat.position + Vector3.up * 2.7f + f * .5f; lampPos.w = 46; lampWant = Color.Lerp(Color.black, new Color(1, .80f, .54f), night) ; lampWant *= 3 * Seen.Lamp; lampDir = (f + Vector3.down * .16f).normalized; lampCol.w = .7f; } else lampWant = Color.black; } lampSet = false;
             if (!glimSet[0]) { bool b = work && w.Barge && w.Barge.gameObject.activeInHierarchy; var p = b ? w.Barge.TransformPoint(0, 2.7f, .4f) : Vector3.zero; glim[0] = new Vector4(p.x, p.y, p.z, b ? 9 : 0); glimCol[0] = new Vector4(1, .62f, .30f, 1) * (.8f + night * 2.6f); }
             if (!glimSet[1]) { bool b = work && w.MouthOpen(Dest.Sky) && w.Mouth(Dest.Sky); var p = b ? w.Mouth(Dest.Sky).position + Vector3.up * .5f - w.Root.forward * 1.9f : Vector3.zero; float fl = .8f + .2f * Mathf.PerlinNoise(Time.time * 6, 3); glim[1] = new Vector4(p.x, p.y, p.z, b ? 8 : 0); glimCol[1] = new Vector4(1, .36f, .10f, 1) * (fl * (1.2f + night * 3)); }
         }
@@ -90,10 +94,31 @@ namespace Bail
         }
         void Push(float dt)
         {
-            var m = Now; Depth01 = Mathf.Clamp01(-WaterY / 1000); Dark = m.Dark; var sun = dir * Vector3.forward; Sun.transform.rotation = Quaternion.LookRotation(-sun); static Vector4 L(Color c, float w = 1) => new(c.r, c.g, c.b, w);
+            var m = Now; var sun = dir * Vector3.forward; if (tunes.Count > 0) { Tuned(ref m); if (tunes.ContainsKey("Elev") || tunes.ContainsKey("Az")) sun = Aim(m, Map.Stations[Mathf.Max(0, station)].Yaw) * Vector3.forward; } Seen = m; Depth01 = Mathf.Clamp01(-WaterY / 1000); Dark = m.Dark; Sun.transform.rotation = Quaternion.LookRotation(-sun); static Vector4 L(Color c, float w = 1) => new(c.r, c.g, c.b, w);
             Shader.SetGlobalFloat(Id.WaterY, WaterY); Shader.SetGlobalFloat(Id.TideTop, TideTop); Shader.SetGlobalFloat(Id.Depth, Depth01);
             Moods.Push(m, sun, drift); Shader.SetGlobalVector(Id.LampPos, lampPos); Shader.SetGlobalVector(Id.LampCol, lampCol); Shader.SetGlobalVector(Id.LampDir, lampDir); Shader.SetGlobalVector(Id.BeamA, beamA); Shader.SetGlobalVector(Id.BeamB, beamB); var bc = beamCol.linear * 5; Shader.SetGlobalVector(Id.BeamCol, L(bc));
             Shader.SetGlobalVectorArray(Id.Glim, glim); Shader.SetGlobalVectorArray(Id.GlimCol, glimCol); Shader.SetGlobalFloat(Id.Greened, green); int off = g.Set.LabOff; Bail.Lab.Push(off, this); Lens.Tick(this, g, off, bloomKick, dt); Shader.SetGlobalFloat(Id.Bloom, (off & 1 << 10) != 0 ? 0 : 1); RenderSettings.ambientLight = m.Horizon * .5f;
+        }
+        // ------------------------------------------------------------ for trying out light without a build
+        static readonly Dictionary<string, string> tunes = new();
+        /// <summary>Overrides one value of the light everywhere until Tune("off", ""): any field of Mood, or fog, start, falloff, shafts, bloom, exposure, contrast, saturation.
+        /// Values: a number, *number = so many times the mood's own, a colour RRGGBB or RRGGBB@strength, or x,y,z. From the driver: tune fog *.5; tune Horizon F4B286@.7; tune off</summary>
+        public static bool Tune(string name, string value)
+        {
+            if (name is "off" or "") { tunes.Clear(); return true; } name = name.ToLowerInvariant() switch { "fog" => "Density", "falloff" or "height" => "Fall", "haze" => "Fog", _ => name };
+            var f = typeof(Mood).GetField(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase); if (f == null) return false; if (string.IsNullOrEmpty(value)) tunes.Remove(f.Name); else tunes[f.Name] = value; return true;
+        }
+        public static void Tune(string name, float value) => Tune(name, value.ToString(CultureInfo.InvariantCulture));
+        static void Tuned(ref Mood m)
+        {
+            static float F(string s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : 0; object o = m;
+            foreach (var (n, v) in tunes)
+            {
+                var f = typeof(Mood).GetField(n); bool times = v[0] == '*'; if (f.FieldType == typeof(float)) f.SetValue(o, times ? (float)f.GetValue(o) * F(v[1..]) : F(v));
+                else if (f.FieldType == typeof(Vector3)) { var p = v.Split(','); if (p.Length == 3) f.SetValue(o, new Vector3(F(p[0]), F(p[1]), F(p[2]))); }
+                else if (f.FieldType == typeof(Color)) { if (times) { var c = (Color)f.GetValue(o) * F(v[1..]); c.a = 1; f.SetValue(o, c); } else { var p = v.Split('@'); if (ColorUtility.TryParseHtmlString("#" + p[0], out var c)) { bool lens = n is "Shadows" or "Lights"; c = (lens ? c : c.linear) * (p.Length > 1 ? F(p[1]) : 1); c.a = 1; f.SetValue(o, c); } } }
+            }
+            m = (Mood)o;
         }
         public void On(in Rules.Event e) { }
     }

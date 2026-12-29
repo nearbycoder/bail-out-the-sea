@@ -13,7 +13,8 @@ namespace Bail
         public Transform Root; public Material Mat; public Terrain Terrain; public Town Town; public Deep Deep; public Chain Chain; public int Now = -1; Game game;
         readonly Transform[] near = new Transform[N]; readonly bool[] built = new bool[N]; readonly Queue<IEnumerator> jobs = new(); IEnumerator job; IEnumerator ground; readonly Stopwatch watch = new(); float age, green = -1, wantGreen; int people = -1, lastWork = -1; bool farDone;
         /// <summary>0..1: how much of the first picture is there. The title waits for 1.</summary>
-        public float Ready { get; private set; }
+        public float Ready { get; private set; } /// <summary>Still building: frames are longer than they will be.</summary>
+        public bool Busy => ground != null || job != null || jobs.Count > 0;
 
         public void Begin(Game g)
         {

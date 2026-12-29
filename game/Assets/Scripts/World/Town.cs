@@ -219,7 +219,7 @@ namespace Bail
         /// <summary>How far a block is from what the camera looks at: the strip from the boat to 34 m in front of it.</summary>
         static float Away(Cell c, int station) { float best = 1e9f; for (int k = 0; k < 5; k++) { var p = At(station, 0, -6 + k * 10); float dx = Mathf.Max(0, Mathf.Abs(c.Mid.x - p.x) - CellSize / 2), dz = Mathf.Max(0, Mathf.Abs(c.Mid.y - p.y) - CellSize / 2); best = Mathf.Min(best, dx * dx + dz * dz); } return Mathf.Sqrt(best); }
         /// <summary>Metres round the strip where the full models stand (a house is 20,000 triangles). Loose things reach a little further, they have no plain copy.</summary>
-        static float NearRange { get { var g = Game.I; int q = g != null && g.Set != null ? g.Set.Quality : -1; if (q < 0) q = Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform ? 1 : 2; return q <= 0 ? 4 : q == 1 ? 9 : q == 2 ? 17 : 26; } } const float Loose = 9;
+        static float NearRange { get { int q = Game.I != null && Game.I.Env != null ? Game.I.Env.Tier : 2; return q <= 0 ? 4 : q == 1 ? 9 : q == 2 ? 17 : 26; } } const float Loose = 9;
         /// <summary>The real models round a station. Blocks are shared between stations, so they hang under the town, not under this station's root.</summary>
         public IEnumerator Near(int station, Transform r)
         {

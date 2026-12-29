@@ -42,7 +42,11 @@ Shader "Bail/SeaFx"
                 else { q = i.uv*.4+i.ws.xz*1.1+t*float2(.11, .07); thick = max(i.q.x*2, .02); }
                 float2 d = SAMPLE_TEXTURE2D(_SeaN, sampler_SeaN, q*(_Kind > 1.5 ? 1 : .7)).xy*2-1; n = normalize(n+(b*d.x+i.ax*d.y)*(_Kind > 1.5 ? .16+_A.w : .45)*LAB_BUMP);
                 lace = SAMPLE_TEXTURE2D(_SeaFoam, sampler_SeaFoam, _Kind > 1.5 ? i.ws.xz*2.2 : q*float2(1.6, .45)).r; foam = smoothstep(.98-i.q.y*.9, 1.22-i.q.y*.5, lace+.2)*saturate(i.q.y*2.2);
-                if (_Kind > .5 && _Kind < 1.5) { float hole = SAMPLE_TEXTURE2D(_SeaFoam, sampler_SeaFoam, q*float2(.7, .22)).r, side = min(i.uv.y, 1-i.uv.y); clip(_C.z*1.5-.1-i.uv.x*.55-(1-hole)*(.25+.5*i.uv.x)+saturate(side*9)*.55-.3); clip(_C.w-i.uv.x); }
+                if (_Kind > .5 && _Kind < 1.5)
+                {   // A fall: the pattern belongs to the water, so it is laid out by the second at which each bit went over the edge. It speeds up, stretches and tears into ropes by itself.
+                    float wide = length(_B.xyz-_A.xyz), x = i.uv.y*wide, born = sqrt(max(i.uv.x, 1e-4)*_C.x*.204)-t; float rope = SAMPLE_TEXTURE2D(_SeaFoam, sampler_SeaFoam, float2(x*.33+_A.x*.17, born*.23)).r*.62+SAMPLE_TEXTURE2D(_SeaFoam, sampler_SeaFoam, float2(x*.95+_A.z*.31, born*.47+.4)).r*.5;
+                    float side = min(i.uv.y, 1-i.uv.y)*wide, body = Noise2(float2(x*.11+_A.x, born*.10)).r; clip(rope*.8+body*.35+_C.z*.55-.42-i.uv.x*.40-(1-saturate(side/(.15+.7*body)))*.55); clip(_C.w-i.uv.x); foam = smoothstep(.22, .78, rope+.30*sqrt(i.uv.x)-.12+(1-saturate(side*2.5))*.3)*lerp(.55, 1, sqrt(i.uv.x));
+                }
                 float3 c = Lump(GetNormalizedScreenSpaceUV(i.cs), i.ws, n, v, thick, foam*.9, _Kind > 1.5 ? .04 : clamp(i.q.w, .004, .2), 0); return half4(Fog(c, i.ws), 1);
             }
             ENDHLSL

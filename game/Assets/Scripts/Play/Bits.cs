@@ -58,6 +58,8 @@ namespace Bail
         {
             float d = .5f, last = 0; p = default; for (int i = 0; i < 160 && d < far; i++) { p = r.GetPoint(d); float h = p.y - Mathf.Max(waterY, Map.Ground(p.x, p.z)); if (h < 0) { for (int k = 0; k < 8; k++) { float m = (last + d) * .5f; p = r.GetPoint(m); if (p.y < Mathf.Max(waterY, Map.Ground(p.x, p.z))) d = m; else last = m; } p = r.GetPoint(d); p.y = Mathf.Max(waterY, Map.Ground(p.x, p.z)); return true; } last = d; d += Mathf.Max(.35f, h * .45f); } return false;
         }
+        /// <summary>How far the waves lift something that floats here, from the middle level of the sea.</summary>
+        public static float Bob(Game g, Vector3 world) => g.Sea.Wave(world.x, world.z) - g.Env.WaterY;
         public static float Ease(float t) { t = Mathf.Clamp01(t); return t * t * (3 - 2 * t); }
         public static float Back(float t) { t = Mathf.Clamp01(t) - 1; return 1 + t * t * (2.7f * t + 1.7f); }
         public static float Damp(float a, float b, float rate, float dt) => Mathf.Lerp(a, b, 1 - Mathf.Exp(-rate * dt));

@@ -16,9 +16,11 @@ namespace Bail
         public void Make(Transform boat)
         {
             Root = new GameObject("Hero").transform; Root.SetParent(boat, false); Root.localPosition = new Vector3(-.1f, .165f, 0); Lean_ = new GameObject("lean").transform; Lean_.SetParent(Root, false);
-            var m = Kit.Spawn("hero", Lean_, Vector3.zero, Quaternion.identity, 1).transform; body = Find(m, "body"); head = Find(m, "head"); armL = Find(m, "armL"); armR = Find(m, "armR"); if (head) headAt = head.localPosition; if (armL) armLAt = armL.localPosition; if (armR) armRAt = armR.localPosition;
+            var m = Kit.Spawn("hero", Lean_, Vector3.zero, Quaternion.identity, 1).transform; foreach (var r in m.GetComponentsInChildren<Renderer>()) r.sharedMaterial = Edge(r.sharedMaterial); body = Find(m, "body"); head = Find(m, "head"); armL = Find(m, "armL"); armR = Find(m, "armR"); if (head) headAt = head.localPosition; if (armL) armLAt = armL.localPosition; if (armR) armRAt = armR.localPosition;
             Face = Root.position + boat.forward * 5; LookAt = lookS = Face; Hands = Root.TransformPoint(0, .9f, .4f);
         }
+        static Material edge, edgeOf; /// <summary>The light round her edge lifts her off whatever is behind.</summary>
+        static Material Edge(Material m) { if (!edge || edgeOf != m) { edgeOf = m; edge = new Material(m) { name = "hero" }; edge.SetFloat("_Rim", .8f); } return edge; }
         public static Transform Find(Transform r, string n) { if (r.name == n) return r; for (int i = 0; i < r.childCount; i++) { var f = Find(r.GetChild(i), n); if (f) return f; } return null; }
         public void Cheer(float seconds = 1.1f) { cheer = Mathf.Max(cheer, seconds); if (hop <= 0) hopV = 2.1f; }
 
