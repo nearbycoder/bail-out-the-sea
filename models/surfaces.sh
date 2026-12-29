@@ -1,4 +1,5 @@
 #!/bin/bash
+[ -n "$BAIL_HEAVY" ] || { export BAIL_HEAVY=1; exec nice -n 15 flock /tmp/bail-heavy.lock "$0" "$@"; }   # one compile, bake or render of this project at a time: four games share the machine
 # Bakes the surface atlas:  models/surfaces.sh [layer numbers]   (none: all twenty). The water sheets: python models/surfaces_water.py
 # Blood makes the layers (build/surfaces/N.raw); surfaces.py packs them into game/Assets/Art/Surface.png and Bump.png.
 # Builds in its own light bloodshot checkout in memory, like build.sh, so nobody waits for anybody.

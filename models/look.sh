@@ -1,4 +1,5 @@
 #!/bin/bash
+[ -n "$BAIL_HEAVY" ] || { export BAIL_HEAVY=1; exec nice -n 15 flock /tmp/bail-heavy.lock "$0" "$@"; }   # one compile, bake or render of this project at a time: four games share the machine
 # Path-traces models that models/build.sh has made and writes build/look/<name>.png: four views under a warm sun.
 #   models/look.sh barrel tram        SPP=64 models/look.sh hero (finer)        models/look.sh (every model that has no up-to-date picture)
 R="$(cd "$(dirname "$0")/.." && pwd)"; B="${BLOODSHOT:-$R/build/bloodshot}"; D="$B/src/examples/studies/bail_look"; X="$B/target/bail_look"; O="$R/build/look"; S="$R/models/look/look.blood"

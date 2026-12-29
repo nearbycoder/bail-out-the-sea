@@ -59,12 +59,14 @@ namespace Bail.Rules
             S.FindTally++; c.Found = Fish(); if (c.Found != null) coin += S.FindCoin;
             c.Dest = d; c.Litres = litres; c.Coin = coin; c.Clean = clean; c.Missed = miss; c.Streak = S.Streak; return c;
         }
-        double throwRoom = 3, handSum; const double Lull = 90;
-        Find Fish()                                                             // lost things come up when nothing else is new: for sure after Lull seconds of quiet, by luck after half of that, and never a wait longer than 120 throws
+        double throwRoom = 3, handSum; const double Lull = 113;
+        Find Fish()                                                             // lost things come up when nothing else is new: for sure after Lull seconds of quiet (80 with the spyglass), by luck a little sooner, and never a wait longer than 120 throws
         {
-            double keen = Own("spyglass") ? 2 : 1, tries = S.FindTally * keen / blobs; if (tries < 9 || S.Still * keen < Lull && tries < 120 && (S.Still * keen < Lull / 2 || Dice() > .035 * keen / blobs)) return null;
-            Find best = null; int n = 0; foreach (var f in Story.Finds) if (f.Station <= S.Station && !S.Finds.Contains(f.Id)) { bool here = f.Station == S.Station; if (best != null && best.Station == S.Station && !here) continue; if (best != null && here && best.Station != S.Station) n = 0; n++; if (Dice() < 1.0 / n) best = f; }
-            if (best == null) return null; S.FindTally = 0; S.FindClock = 0; Take(best); return best;
+            double luck = Dice(), keen = Own("spyglass") ? 2 : 1, lull = Lull / Math.Sqrt(keen), tries = S.FindTally * keen / blobs; if (tries < 9 || S.Still < lull && tries < 120 && (S.Still < lull * .6 || luck > .035 * keen / blobs)) return null;
+            var here = Shop.Stations[S.Station]; int had = 0; foreach (var f in Story.Finds) if (f.Station == S.Station && S.Finds.Contains(f.Id)) had++;
+            bool deepEnough = S.Still > lull * 1.3 || S.Level >= here.From + (here.To - here.From) * .3 * had;   // the three things of a station lie one below the other
+            Find best = null; int n = 0; foreach (var f in Story.Finds) if ((f.Station < S.Station || f.Station == S.Station && deepEnough) && !S.Finds.Contains(f.Id)) { bool now = f.Station == S.Station; if (best != null && best.Station == S.Station && !now) continue; if (best != null && now && best.Station != S.Station) n = 0; n++; if (Dice() < 1.0 / n) best = f; }
+            if (best == null) { if (S.FindTally > 60) S.FindTally = 60; return null; } S.FindTally = 0; S.FindClock = 0; Take(best); return best;
         }
         void Take(Find f) { S.Finds.Add(f.Id); S.FindCoin = Pay(Math.Max(30, S.CoinRate * 45) / Math.Max(1e-9, Price)); Refresh(); Say(Ev.Find, f.Id, S.FindCoin); }
         /// <summary>The player walked over a find lying at a drained station. True if it is new.</summary>
@@ -89,7 +91,7 @@ namespace Bail.Rules
         public void Steer(Tool t, double quality, double dt)
         {
             quality = Unit(quality); dt = Safe(dt, 1); double k = 1 - Math.Exp(-dt * 3); if (t == Tool.Squall && S.SquallLeft > 0) S.SquallSteer += (quality - S.SquallSteer) * k;
-            if (t == Tool.Beam && S.BeamOn > 0) { double l = Safe(beamFlow * 5 * quality * dt); Pour(Dest.Sky, l, 1); S.BeamHeld += quality * dt * (Own("lens") ? 2 : 1); if (S.BeamHeld >= 3 && Woken < Lamps && EverDeep >= LampAt(Woken)) { S.BeamHeld = 0; var w = new int[Woken + 1]; Array.Copy(S.Woken, w, Woken); w[Woken] = Woken; S.Woken = w; Refresh(); Say(Ev.BeamWake, null, Woken - 1, Woken); } }
+            if (t == Tool.Beam && S.BeamOn > 0) { double l = Safe(beamFlow * 5 * quality * dt); Pour(Dest.Sky, l, 1); S.BeamHeld += quality * dt * (Own("lens") ? 2 : 1); if (S.BeamHeld >= 3 && Woken < Lamps && EverDeep >= LampAt(Woken) - (S.Still > 75 ? 70 : 0)) { S.BeamHeld = 0; var w = new int[Woken + 1]; Array.Copy(S.Woken, w, Woken); w[Woken] = Woken; S.Woken = w; Refresh(); Say(Ev.BeamWake, null, Woken - 1, Woken); } }
         }
         /// <summary>How many lamps of the deep can be woken, the depth where each one hangs, and how many are awake.</summary>
         public const int Lamps = 24; public static double LampAt(int n) => 400 + 24 * n; public int Woken => S.Woken.Length;
@@ -120,7 +122,7 @@ namespace Bail.Rules
             }
             return have >= cost ? Look.Affordable : have + S.CoinRate * 60 >= cost ? Look.Soon : Look.Later;
         }
-        static readonly double[] PontoonAt = { 28, 48, 64, 140, 270 }, PontoonCost = { 9e5, 6e7, 6e8, 5e10, 2e14 };
+        static readonly double[] PontoonAt = { 28, 48, 64, 140, 250 }; public static readonly double[] PontoonCost = { 9.0e5, 7.6e7, 1.3e9, 1.0e11, 1.7e14 };
         static double MachineAt(MachineDef m) => m.Id switch { "pump_hand" => 0, "siphon" => 28, "screw_wind" => 48, "duchess" => 66, "mirror" => 140, "bilge" => 280, _ => 400 };
         public double UnlockLevel(string id) { var m = Shop.Machine(id); if (m != null) return MachineAt(m); var u = Shop.Find(id); return u == null ? 0 : u.Id == "pontoon" ? PontoonAt[Math.Min(4, Count(id))] : u.AtLevel; }
         double EverDeep => Math.Max(S.EverBest, S.Level);

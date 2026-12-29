@@ -67,7 +67,7 @@ priv fn Skin.edge(mut k: Skin, a: Pin, b: Pin, thick: f32, dir: bloodshot.V3) {
     let c = b.at.sub(b.n.mul(thick)); let d = a.at.sub(a.n.mul(thick)); let n = b.at.sub(a.at).cross(d.sub(a.at))
     if n.dot(dir) > 0.0 { flat3(mut k.rim, a.at, b.at, c); flat3(mut k.rim, a.at, c, d) } else { flat3(mut k.rim, a.at, c, b.at); flat3(mut k.rim, a.at, d, c) }
 }
-/// A sheet f(u, v) that is only there where keep(u, v, place) > 0. `curl` bends plates outwards beside a hole; `lips` closes the two long edges.
+/// A sheet f(u, v) that is only there where keep(u, v, place) > 0. Cloth (thinner than 4 cm) has its whole other side; a hull only near a hole, where one can look in. `curl` bends plates outwards beside a hole; `lips` closes the two long edges.
 priv fn Skin.tear(mut k: Skin, nu: u64, nv: u64, flip: bool, thick: f32, curl_: f32, lips: bool, keep: (f32, f32, bloodshot.V3) -> f32, f: (f32, f32) -> bloodshot.V3) {
     let g: Vec<Pin> = []; let e = 0.004f32
     for j in 0..(nv + 1) { for i in 0..(nu + 1) {
@@ -80,7 +80,7 @@ priv fn Skin.tear(mut k: Skin, nu: u64, nv: u64, flip: bool, thick: f32, curl_: 
         let s: Vec<Pin> = []; let cutp: Vec<Pin> = []; let t = [g[x], if flip { g[z] } else { g[y] }, if flip { g[y] } else { g[z] }]
         for c in 0..3 { let p0 = t[c]; let p1 = t[(c + 1) % 3]; if p0.d > 0.0 { s.push(p0) }; if (p0.d > 0.0) != (p1.d > 0.0) { let m = mix(p0, p1); s.push(m); cutp.push(m) } }
         if s.len() < 3 { continue }
-        for c in 1..(s.len() - 1) { smooth3(mut k.out, s[0].at, s[c].at, s[c + 1].at, s[0].n, s[c].n, s[c + 1].n); if mn(t[0].d, mn(t[1].d, t[2].d)) > mn(3.4, thick * 22.0) { continue }; let (a0, a1, a2) = (s[0], s[c + 1], s[c]); smooth3(mut k.inn, a0.at.sub(a0.n.mul(thick)), a1.at.sub(a1.n.mul(thick)), a2.at.sub(a2.n.mul(thick)), a0.n.mul(-1.0), a1.n.mul(-1.0), a2.n.mul(-1.0)) }
+        for c in 1..(s.len() - 1) { smooth3(mut k.out, s[0].at, s[c].at, s[c + 1].at, s[0].n, s[c].n, s[c + 1].n); if thick > 0.04 && mn(t[0].d, mn(t[1].d, t[2].d)) > mn(3.4, thick * 22.0) { continue }; let (a0, a1, a2) = (s[0], s[c + 1], s[c]); smooth3(mut k.inn, a0.at.sub(a0.n.mul(thick)), a1.at.sub(a1.n.mul(thick)), a2.at.sub(a2.n.mul(thick)), a0.n.mul(-1.0), a1.n.mul(-1.0), a2.n.mul(-1.0)) }
         if cutp.len() == 2 { let inside = v(0.0, 0.0, 0.0); let ct = 0.0f32; for c in 0..3 { if t[c].d > 0.0 { inside = inside.add(t[c].at); ct += 1.0 } }; k.edge(cutp[0], cutp[1], thick, cutp[0].at.sub(inside.mul(1.0 / ct))) }
     } } }
     if lips { for (j, sgn) in [(0u64, -1.0f32), (nv, 1.0f32)] { for i in 0..nu { let a = g[j * w + i]; let b = g[j * w + i + 1]; if a.d <= 0.0 && b.d <= 0.0 { continue }; let p0 = if a.d > 0.0 { a } else { mix(b, a) }; let p1 = if b.d > 0.0 { b } else { mix(a, b) }; let o = if j == 0 { g[w + i] } else { g[(j - 1) * w + i] }; k.edge(p0, p1, thick, a.at.sub(o.at)) } } }

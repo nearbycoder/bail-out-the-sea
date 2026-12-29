@@ -220,12 +220,20 @@ static int pack(const char *name, const char *in, const char *outdir) {
     if (before < 60000 && !strstr(name, "_far")) { float lg = mx(big * .045f, .06f); int room = before / 4; for (int pass = 0; pass < 3; pass++) { int d = refine(n, &h, far, eps, ground, gw, lg, q, room); room -= d; if (!d || room <= 0) break; } }
     smooth(n); weld(n, q); order(n); after += n->ni / 3;
   }
-  Buf b = {0}; put(&b, "BPK1", 4); put_u(&b, nn); put_v(&b, lo); put_v(&b, hi); put_u(&b, after); int verts = 0; float aosum = 0;
+  Buf b = {0}; put(&b, "BPK2", 4); put_u(&b, nn); put_v(&b, lo); put_v(&b, hi); put_u(&b, after); int verts = 0; float aosum = 0;
   for (int k = 0; k < nn; k++) {
     Node *n = &nd[k]; V l = vv(1e9, 1e9, 1e9), g = vv(-1e9, -1e9, -1e9); for (int i = 0; i < n->nv; i++) { V p = n->v[i].p = sub(n->v[i].p, n->pivot); l = vv(mn(l.x, p.x), mn(l.y, p.y), mn(l.z, p.z)); g = vv(mx(g.x, p.x), mx(g.y, p.y), mx(g.z, p.z)); } if (!n->nv) l = g = vv(0, 0, 0); V z = sub(g, l); verts += n->nv;
-    int nl = (int)strlen(n->name); put_u(&b, nl); put(&b, n->name, nl); put_v(&b, n->pivot); put_v(&b, l); put_v(&b, z); put_u(&b, n->nv); put_u(&b, n->ni); int wide = n->nv > 65535 ? 4 : 2; put_u(&b, wide);
-    for (int i = 0; i < n->nv; i++) { Vert *v = &n->v[i]; uint16_t p[3] = {(uint16_t)lrintf(z.x > 0 ? (v->p.x - l.x) / z.x * 65535 : 0), (uint16_t)lrintf(z.y > 0 ? (v->p.y - l.y) / z.y * 65535 : 0), (uint16_t)lrintf(z.z > 0 ? (v->p.z - l.z) / z.z * 65535 : 0)}; int16_t o[2]; oct(v->n, o); float ao = v->ao < 0 ? 0 : v->ao > 1 ? 1 : v->ao; aosum += ao; uint32_t c = v->tint | (uint32_t)(ao * 255 + .5f) << 24; put(&b, p, 6); put(&b, o, 4); put(&b, &c, 4); put(&b, &v->mat, 4); }
-    for (int i = 0; i < n->ni; i++) { if (wide == 4) put_u(&b, n->i[i]); else { uint16_t u = (uint16_t)n->i[i]; put(&b, &u, 2); } } while (b.n & 3) put(&b, "", 1); free(n->v); free(n->i);
+    int nl = (int)strlen(n->name); put_u(&b, nl); put(&b, n->name, nl); put_v(&b, n->pivot); put_v(&b, l); put_v(&b, z); put_u(&b, n->nv); put_u(&b, n->ni);
+    // BPK2: corners in the order the triangles first use them, every number as the difference to the one before, low and high bytes apart. Compresses to half of plain numbers.
+    float side = mx(z.x, mx(z.y, z.z)), cell = mx(side / 8192, .0004f); int grid[3]; for (int a = 0; a < 3; a++) { float l3 = a == 0 ? z.x : a == 1 ? z.y : z.z; grid[a] = (int)(l3 / cell + .5f); if (grid[a] < 1) grid[a] = 1; if (grid[a] > 65535) grid[a] = 65535; put_u(&b, grid[a]); }
+    { int *to = malloc(sizeof(int) * (n->nv + 1)), *from = malloc(sizeof(int) * (n->nv + 1)), c = 0; for (int i = 0; i < n->nv; i++) to[i] = -1; for (int i = 0; i < n->ni; i++) if (to[n->i[i]] < 0) { from[c] = n->i[i]; to[n->i[i]] = c++; } for (int i = 0; i < n->nv; i++) if (to[i] < 0) { from[c] = i; to[i] = c++; }
+      int nv = n->nv, ni = n->ni; uint8_t *o = calloc(1, (size_t)nv * 18 + (size_t)ni * 3 + 1); uint16_t was[5] = {0}; uint32_t t0 = 0, m0 = 0;
+      for (int i = 0; i < nv; i++) { Vert *v = &n->v[from[i]]; int16_t oc[2]; oct(v->n, oc); uint16_t w[5] = {(uint16_t)lrintf(z.x > 0 ? (v->p.x - l.x) / z.x * grid[0] : 0), (uint16_t)lrintf(z.y > 0 ? (v->p.y - l.y) / z.y * grid[1] : 0), (uint16_t)lrintf(z.z > 0 ? (v->p.z - l.z) / z.z * grid[2] : 0), (uint16_t)(int16_t)lrintf(oc[0] / 32767.f * 255), (uint16_t)(int16_t)lrintf(oc[1] / 32767.f * 255)};
+        for (int a = 0; a < 5; a++) { int16_t d = (int16_t)(uint16_t)(w[a] - was[a]); uint16_t zz = (uint16_t)(((uint16_t)d << 1) ^ (uint16_t)(d >> 15)); was[a] = w[a]; o[(size_t)nv * 2 * a + i] = zz & 255; o[(size_t)nv * (2 * a + 1) + i] = zz >> 8; }
+        float ao = v->ao < 0 ? 0 : v->ao > 1 ? 1 : v->ao; aosum += ao; uint32_t t = v->tint | (uint32_t)(ao * 255 + .5f) << 24, m = v->mat;
+        for (int a = 0; a < 8; a++) { uint32_t x = a < 4 ? t : m, y = a < 4 ? t0 : m0; int sh = 8 * (a & 3); int8_t d = (int8_t)(uint8_t)(((x >> sh) & 255) - ((y >> sh) & 255)); o[(size_t)nv * (10 + a) + i] = (uint8_t)(((uint8_t)d << 1) ^ (uint8_t)(d >> 7)); } t0 = t; m0 = m; }
+      int top = 0; uint8_t *x = o + (size_t)nv * 18; for (int i = 0; i < ni; i++) { int k2 = to[n->i[i]], d = top - k2; if (k2 == top) top++; x[i] = d & 255; x[(size_t)ni + i] = (d >> 8) & 255; x[(size_t)ni * 2 + i] = (d >> 16) & 255; }
+      put(&b, o, (size_t)nv * 18 + (size_t)ni * 3); free(o); free(to); free(from); } while (b.n & 3) put(&b, "", 1); free(n->v); free(n->i);
   }
   free(h.t); free(h.b); if (broken) sprintf(note + strlen(note), "  %d BROKEN corners", broken); if (flipped > before / 20) sprintf(note + strlen(note), "  %d faces were inside out (turned)", flipped);
   // An unchanged file is left alone, so Unity does not import it again.

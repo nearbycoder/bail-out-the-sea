@@ -109,12 +109,12 @@ fn painted(u: f32, v: f32) -> Tx {
     let b = board(u, v, 6u32, 1.2, 300u32); let c = cmix(wood_colour(b, u, v, 300u32), c3(0.34, 0.29, 0.235), 0.45 * (1.0 - b.gap))
     // paint lets go at edges, over knots and nails, in long flakes that follow the grain
     let where_ = 0.62 * fb(u, v, 4u32, 6u32, 3u32, 310u32) + 0.42 * fb(u, v, 12u32, 48u32, 4u32, 311u32) + 0.16 * b.fibre + 0.75 * (1.0 - ramp(0.0, 0.016, b.edge)) + 0.5 * b.stain + 0.45 * b.knot + 0.35 * (b.id - 0.5)
-    let paint = 1.0 - ramp(0.60, 0.65, where_); let under = 1.0 - ramp(0.74, 0.80, where_); let near = ramp(0.25, 0.62, where_)
+    let paint = 1.0 - ramp(0.74, 0.79, where_); let under = 1.0 - ramp(0.90, 0.97, where_); let near = ramp(0.36, 0.76, where_)
     let craze = ramp(0.955, 1.0, rg(u + 0.006 * va(u, v, 30u32, 30u32, 312u32), v + 0.003 * va(u, v, 40u32, 16u32, 313u32), 8u32, 92u32, 314u32)) * ramp(0.1, 0.6, near + 0.4 * va(u, v, 9u32, 9u32, 315u32))
     let brush = 0.6 * va(u, v, 5u32, 230u32, 316u32) + 0.4 * va(u, v, 9u32, 420u32, 317u32); let dirt = fb(u, v, 5u32, 7u32, 5u32, 318u32)
     let top = cmul(c3(0.74, 0.72, 0.68), 0.94 + 0.05 * brush + 0.09 * dirt + 0.12 * (b.id2 - 0.5)); top = cmix(top, c3(0.42, 0.36, 0.28), 0.38 * b.stain + 0.3 * craze + 0.10 * near)
     let mid = c3(0.50, 0.47, 0.42); let col = cmix(cmix(c, mid, under), top, paint); col = cmix(col, c3(0.05, 0.042, 0.036), b.gap * 0.9)
-    let lift = paint * ramp(0.46, 0.61, where_) * 0.0006
+    let lift = paint * ramp(0.60, 0.75, where_) * 0.0006
     tx(col, b.h * (1.0 - 0.5 * paint * (1.0 - b.gap)) + 0.0011 * paint + 0.0005 * under + lift + 0.00012 * brush * paint - 0.0006 * craze * paint, mix(0.24, -0.07 + 0.05 * brush + 0.08 * dirt + 0.12 * craze, paint))
 }
 
@@ -164,10 +164,10 @@ fn plaster(u: f32, v: f32, a: Tx) -> Tx {
     let k1 = cell(wu, wv, 4u32, 5u32, 626u32, 0.8); let k2 = cell(wu + 0.006 * mid, wv, 12u32, 12u32, 607u32, 0.9); let g1 = ramp(-0.25, 0.35, va(u, v, 5u32, 5u32, 608u32)); let g2 = ramp(0.25, 0.75, va(u, v, 4u32, 4u32, 609u32))
     let s1 = (k1.d2 - k1.d1) * (k1.d1 + 0.12); let s2 = (k2.d2 - k2.d1) * (k2.d1 + 0.12); let crack = mx((1.0 - ramp(0.0015, 0.010, s1)) * g1 * 0.8, (1.0 - ramp(0.003, 0.022, s2)) * g2 * 0.6)
     // fallen render: the coarse coat below shows; and repairs trowelled on later
-    let fell = fb(u, v, 6u32, 6u32, 5u32, 640u32) + 0.4 * va(u, v, 4u32, 4u32, 641u32); let lost = ramp(1.00, 1.06, fell); let rim = ramp(0.86, 1.0, fell) * (1.0 - lost)
+    let fell = fb(u, v, 6u32, 6u32, 5u32, 640u32) + 0.4 * va(u, v, 4u32, 4u32, 641u32); let lost = ramp(1.22, 1.28, fell); let rim = ramp(1.08, 1.22, fell) * (1.0 - lost)
     let pt = fb(u + 0.4, v, 3u32, 4u32, 4u32, 612u32); let patch = ramp(0.72, 0.80, pt); let pe = ramp(0.60, 0.72, pt) * (1.0 - patch)
     let c = cmul(c3(0.66, 0.61, 0.53), 0.96 + 0.09 * low + 0.05 * mid + 0.025 * fine + 0.35 * (a.r - 0.5)); c = cmix(c, c3(0.74, 0.71, 0.65), patch * 0.55); c = cmix(c, c3(0.50, 0.44, 0.36), pe * 0.25 + 0.16 * ramp(0.2, 1.0, mid + low))
-    let gr = cell(u, v, 100u32, 100u32, 613u32, 1.0); let coarse = cmul(cmix(c3(0.52, 0.44, 0.34), c3(0.36, 0.30, 0.24), gr.id * 0.7), 0.95 + 0.15 * mid); c = cmix(c, coarse, lost); c = cmix(c, c3(0.24, 0.20, 0.165), crack * 0.6 + rim * 0.10)
+    let gr = cell(u, v, 100u32, 100u32, 613u32, 1.0); let coarse = cmul(cmix(c3(0.52, 0.44, 0.34), c3(0.36, 0.30, 0.24), gr.id * 0.7), 0.95 + 0.15 * mid); c = cmix(c, coarse, lost * 0.7); c = cmix(c, c3(0.24, 0.20, 0.165), crack * 0.6 + rim * 0.10)
     tx(c, 0.0036 * low + 0.0016 * mid + 0.0003 * fine + a.h * 1.2 - 0.0035 * crack + 0.0022 * patch - 0.0085 * lost + 0.0012 * rim + lost * 0.0022 * (0.5 - gr.d1), 0.05 * mid + 0.03 * fine + 0.12 * lost - 0.09 * patch + 0.1 * crack)
 }
 
@@ -258,10 +258,10 @@ fn rock(u: f32, v: f32, a: Tx) -> Tx {
 }
 fn silt(u: f32, v: f32) -> Tx {
     let low = fb(u, v, 3u32, 3u32, 5u32, 1501u32); let mid = fb(u, v, 14u32, 14u32, 4u32, 1502u32); let fine = fb(u, v, 90u32, 90u32, 3u32, 1503u32); let wu = u + 0.012 * mid; let wv = v + 0.012 * fb(u, v, 14u32, 14u32, 4u32, 1504u32); let k = cell(wu, wv, 9u32, 9u32, 1505u32, 0.95); let k2 = cell(wu, wv, 22u32, 22u32, 1506u32, 1.0)
-    let dry = ramp(-0.35, 0.45, low); let e = k.d2 - k.d1; let e2 = k2.d2 - k2.d1; let wd = 0.13 * dry; let crack = if dry > 0.02 { 1.0 - ramp(wd * 0.35, wd + 0.012, e) } else { 0.0 }; let hair = (1.0 - ramp(0.01, 0.07, e2)) * ramp(0.55, 0.95, dry) * 0.6; let curl = dry * ramp(0.34, 0.10, e) * (1.0 - crack)
+    let dry = ramp(-0.85, 0.30, 0.45 * low + 0.60 * fb(u, v, 7u32, 7u32, 3u32, 1511u32)); let e = k.d2 - k.d1; let e2 = k2.d2 - k2.d1; let wd = 0.13 * dry; let crack = if dry > 0.02 { 1.0 - ramp(wd * 0.35, wd + 0.012, e) } else { 0.0 }; let hair = (1.0 - ramp(0.01, 0.07, e2)) * ramp(0.55, 0.95, dry) * 0.6; let curl = dry * ramp(0.34, 0.10, e) * (1.0 - crack)
     let ph = (u * 9.0 + v * 6.0) + 0.8 * va(u, v, 5u32, 5u32, 1507u32) + 0.3 * mid; let rip = (0.5 + 0.5 * sn(6.28318 * ph)) * (1.0 - dry)
     let wc = cell(u, v, 19u32, 19u32, 1508u32, 1.0); let wo = (1.0 - ramp(0.02, 0.22, wc.d1)) * ramp(0.84, 0.86, wc.id) * (1.0 - 0.7 * dry); let hole = (1.0 - ramp(0.02, 0.055, wc.d1)) * ramp(0.84, 0.86, wc.id)
-    let c = cmix(c3(0.075, 0.066, 0.048), c3(0.155, 0.13, 0.092), dry); c = cmul(c, 0.96 + 0.10 * mid + 0.05 * fine + 0.20 * (k.id - 0.5) * dry + 0.10 * rip); c = cmix(c, c3(0.22, 0.19, 0.14), curl * 0.4); c = cmix(c, c3(0.075, 0.085, 0.04), ramp(0.4, 1.0, fb(u, v, 7u32, 7u32, 4u32, 1509u32)) * 0.35); c = cmix(c, c3(0.028, 0.023, 0.018), mx(crack * 0.88, mx(hair * 0.6, hole * 0.7)))
+    let c = cmix(c3(0.100, 0.087, 0.063), c3(0.150, 0.127, 0.091), dry); c = cmul(c, 0.96 + 0.10 * mid + 0.05 * fine + 0.20 * (k.id - 0.5) * dry + 0.10 * rip); c = cmix(c, c3(0.22, 0.19, 0.14), curl * 0.4); c = cmix(c, c3(0.075, 0.085, 0.04), ramp(0.4, 1.0, fb(u, v, 7u32, 7u32, 4u32, 1509u32)) * 0.35); c = cmix(c, c3(0.028, 0.023, 0.018), mx(crack * 0.88, mx(hair * 0.6, hole * 0.7)))
     tx(c, 0.010 * low + 0.0022 * mid + 0.0004 * fine - 0.022 * crack - 0.004 * hair + 0.007 * curl + 0.004 * rip + 0.007 * wo - 0.012 * hole + 0.004 * dry * (k.id - 0.5), mix(-0.24 + 0.06 * mid, 0.14 + 0.05 * fine, dry) + 0.1 * crack)
 }
 
@@ -287,9 +287,9 @@ fn grass(u: f32, v: f32) -> Tx {
 
 // ------------------------------------------------------------------ 16 canvas (a is the library's plain weave), 17 bark, 18 barnacles, 19 hide
 fn canvas(u: f32, v: f32, a: Tx) -> Tx {
-    let wu = u + 0.05 * va(u, v, 2u32, 3u32, 1701u32); let wv = v + 0.05 * va(u, v, 3u32, 2u32, 1702u32); let f1 = rg(wu, wv, 3u32, 2u32, 1703u32); let f2 = rg(wu + wv, wv - wu, 2u32, 3u32, 1704u32); let fold = ramp(0.72, 1.0, f1) * 0.7 + ramp(0.8, 1.0, f2) * 0.6; let low = fb(u, v, 3u32, 3u32, 5u32, 1705u32); let mid = fb(u, v, 12u32, 12u32, 4u32, 1706u32)
-    let stain = ramp(0.35, 0.42, low + 0.18 * mid) * (1.0 - 0.75 * ramp(0.42, 0.7, low + 0.18 * mid)); let c = cmul(c3(0.60, 0.52, 0.40), (0.68 + 0.42 * a.h) * (0.75 + 0.5 * a.r) * (1.0 + 0.07 * low + 0.04 * mid)); c = cmix(c, c3(0.40, 0.31, 0.20), stain * 0.22); c = cmix(c, c3(0.70, 0.64, 0.53), fold * 0.18)
-    tx(c, 0.0016 * a.h + 0.011 * fold + 0.004 * low, 0.10 * (0.6 - a.h) + 0.05 * mid - 0.05 * fold)
+    let wu = u + 0.05 * va(u, v, 2u32, 3u32, 1701u32); let wv = v + 0.05 * va(u, v, 3u32, 2u32, 1702u32); let f1 = rg(wu, wv, 3u32, 2u32, 1703u32); let f2 = rg(wu + wv, wv - wu, 2u32, 3u32, 1704u32); let fold = ramp(0.35, 1.0, f1) * 0.5 + ramp(0.45, 1.0, f2) * 0.4; let low = fb(u, v, 3u32, 3u32, 5u32, 1705u32); let mid = fb(u, v, 12u32, 12u32, 4u32, 1706u32)
+    let stain = ramp(0.35, 0.42, low + 0.18 * mid) * (1.0 - 0.75 * ramp(0.42, 0.7, low + 0.18 * mid)); let c = cmul(c3(0.60, 0.52, 0.40), (0.68 + 0.42 * a.h) * (0.75 + 0.5 * a.r) * (1.0 + 0.07 * low + 0.04 * mid)); c = cmix(c, c3(0.40, 0.31, 0.20), stain * 0.22); c = cmix(c, c3(0.70, 0.64, 0.53), fold * 0.07)
+    tx(c, 0.0016 * a.h + 0.0022 * fold + 0.004 * low, 0.10 * (0.6 - a.h) + 0.05 * mid - 0.05 * fold)
 }
 fn bark(u: f32, v: f32) -> Tx {
     let wu = u + 0.032 * fb(u, v, 5u32, 3u32, 4u32, 1801u32); let wv = v + 0.05 * fb(u, v, 6u32, 3u32, 3u32, 1802u32); let k = cell(wu, wv, 13u32, 4u32, 1803u32, 1.0); let k2 = cell(wu + 0.01 * va(u, v, 30u32, 10u32, 1804u32), wv, 26u32, 11u32, 1805u32, 1.0); let e = k.d2 - k.d1; let e2 = k2.d2 - k2.d1; let fib = 0.5 * va(wu, wv, 90u32, 7u32, 1806u32) + 0.5 * va(wu, wv, 210u32, 13u32, 1807u32); let low = fb(u, v, 4u32, 4u32, 4u32, 1808u32); let fine = fb(u, v, 70u32, 50u32, 3u32, 1809u32)

@@ -10,9 +10,10 @@
   const loops = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => { if (on && !calm.matches) v.play().catch(() => { }); else v.pause(); }), { rootMargin: '120px' });
   document.querySelectorAll('video[data-loop]').forEach(v => { loops.observe(v); v.addEventListener('click', () => v.paused ? v.play() : v.pause()); });
 
-  // assets/media.json says whether the trailer has been filmed yet, so the page never offers a film that is not there.
+  // assets/media.json says what has been filmed and photographed yet, so the page never offers a film that is not there or calls a drawing a picture from the game.
   fetch('assets/media.json').then(r => r.json()).then(m => {
-    if (!m.trailer) return; const v = $('film'), b = $('film-play'); b.hidden = false;
+    if (m.lab) $('lab-from').textContent = 'These are pictures from it: same place, same moment, one thing on or off.';
+    if (!m.trailer) return; document.querySelectorAll('[data-needs=trailer]').forEach(e => { e.hidden = false; }); const v = $('film'), b = $('film-play'); b.hidden = false; dispatchEvent(new Event('resize'));
     b.addEventListener('click', () => { v.src = 'assets/trailer.mp4'; v.controls = true; v.play(); b.hidden = true; v.focus(); });
   }).catch(() => { });
 
@@ -22,7 +23,7 @@
     ['Normals', 'Cracks, grain and barnacles that the light can catch, without modelling each one.'],
     ['Roughness', 'Wet where it is wet, dull where it is dull, on the same stone.'],
     ['Occlusion', 'The dark in corners, under sills and between cobbles.'],
-    ['Soft shadows', 'Sharp at the foot of the wall, soft by the time they cross the street.'],
+    ['Soft shadows', 'The sun leaves a shadow with a soft edge, on the street, the hulls and the water.'],
     ['Subsurface', 'Light coming through things: kelp, sails, a yellow raincoat, the top of a wave.'],
     ['Reflection', 'The sea shows you the sky, the houses and the boat, the right way down.'],
     ['Caustics', 'The moving net of light that water throws on whatever is under it, and beside it.'],

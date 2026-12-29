@@ -1,0 +1,27 @@
+{
+  "slug": "bail-out-the-sea",
+  "title": "Bail Out the Sea",
+  "tagline": "The sea is 1,000 metres deep. You have a bucket.",
+  "description": "Dip the bucket, drag, and throw the sea over the harbour wall. A weathervane sticks out of the water next to your boat, and it turns out to be the top of a cathedral. Under that are chimneys, a tram, whole streets, and people who would like them back. They bring buckets of their own. Below the city there is a kelp forest, three hundred years of ships and a trench, and at the end of it an ending. Throw well and it rings a bell. Throw badly and it still counts.",
+  "verb": "Dip, lift and throw a bucket of sea",
+  "length": "About 3 to 5 hours to the ending, then endless",
+  "dimensions": "3D",
+  "genre": "Incremental, an open world that drains",
+  "engine": "Unity 7",
+  "version": "1.0.0",
+  "license": "MIT",
+  "input": ["mouse", "touch", "keyboard", "gamepad"],
+  "colors": { "accent": "#c8371f", "brass": "#d9a955", "sea": "#2f9a97", "ink": "#0e3b40", "paper": "#f4ead3", "coat": "#f2b705" },
+  "site": "https://nearbycoder.github.io/bail-out-the-sea/",
+  "url": "https://nearbycoder.github.io/bail-out-the-sea/",
+  "play": "https://nearbycoder.github.io/bail-out-the-sea/play/",
+  "repo": "https://github.com/nearbycoder/bail-out-the-sea",
+  "release": "https://github.com/nearbycoder/bail-out-the-sea/releases/tag/v1.0.0",
+  "downloads": {
+    "windows": { "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-windows.zip", "bytes": null },
+    "mac": { "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-mac.zip", "bytes": null },
+    "linux": { "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-linux.zip", "bytes": null },
+    "android": { "url": "https://github.com/nearbycoder/bail-out-the-sea/releases/download/v1.0.0/bail-out-the-sea-1.0.0-android.apk", "bytes": null }
+  },
+  "media": { "logo": "logo.svg", "card": "card.jpg", "loop": "loop.mp4", "shots": ["shot-1.jpg", "shot-2.jpg", "shot-3.jpg", "shot-4.jpg"] }
+}

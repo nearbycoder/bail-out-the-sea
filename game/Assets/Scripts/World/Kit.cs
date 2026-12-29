@@ -103,27 +103,30 @@ namespace Bail
         }
         static Model Read(string name, ReadOnlySpan<byte> b)
         {
-            int i = 4; if (b.Length < 36 || b[0] != 'B' || b[1] != 'P' || b[2] != 'K' || b[3] != '1') throw new Exception("not a packed model");
+            int i = 4; if (b.Length < 36 || b[0] != 'B' || b[1] != 'P' || b[2] != 'K' || b[3] != '2') throw new Exception("not a packed model");
             int U(ReadOnlySpan<byte> s) { int u = MemoryMarshal.Read<int>(s.Slice(i, 4)); i += 4; return u; }
             Vector3 V(ReadOnlySpan<byte> s) { var v = MemoryMarshal.Read<Vector3>(s.Slice(i, 12)); i += 12; return v; }
             var m = new Model { Name = name, Nodes = new Node[U(b)] }; Vector3 lo = V(b), hi = V(b); m.Bounds = Span(new Vector3(-hi.x, lo.y, lo.z), new Vector3(-lo.x, hi.y, hi.z)); m.Triangles = U(b);
             for (int k = 0; k < m.Nodes.Length; k++)
             {
                 int l = U(b); var n = m.Nodes[k] = new Node { Name = System.Text.Encoding.UTF8.GetString(b.Slice(i, l)) }; i += l; var p = V(b); n.Pivot = new Vector3(-p.x, p.y, p.z); lo = V(b); var size = V(b); n.Bounds = Span(new Vector3(-lo.x - size.x, lo.y, lo.z), new Vector3(-lo.x, lo.y + size.y, lo.z + size.z));
-                int nv = U(b), ni = U(b), wide = U(b); var v = n.V = new Vtx[nv]; var x = n.I = new int[ni]; var q = size / 65535f; var s = b.Slice(i, nv * 18); i += nv * 18;
-                for (int j = 0, o = 0; j < nv; j++, o += 18)
+                int nv = U(b), ni = U(b); var q = new Vector3(size.x / U(b), size.y / U(b), size.z / U(b)); var v = n.V = new Vtx[nv]; var x = n.I = new int[ni]; var s = b.Slice(i, nv * 18); i += nv * 18;
+                int px = 0, py = 0, pz = 0, na = 0, nb = 0, c0 = 0, c1 = 0, c2 = 0, c3 = 0, m0 = 0, m1 = 0, m2 = 0, m3 = 0;    // differences, low bytes and high bytes apart: see tools/pack.c
+                for (int j = 0; j < nv; j++)
                 {
-                    ref var w = ref v[j]; w.P = new Vector3(-(lo.x + U16(s, o) * q.x), lo.y + U16(s, o + 2) * q.y, lo.z + U16(s, o + 4) * q.z);
-                    float ox = (short)U16(s, o + 6) / 32767f, oy = (short)U16(s, o + 8) / 32767f, oz = 1 - Mathf.Abs(ox) - Mathf.Abs(oy); if (oz < 0) { float t = ox; ox = (1 - Mathf.Abs(oy)) * (t < 0 ? -1 : 1); oy = (1 - Mathf.Abs(t)) * (oy < 0 ? -1 : 1); }
+                    ref var w = ref v[j]; px = px + Zig(s[j] | s[nv + j] << 8) & 65535; py = py + Zig(s[nv * 2 + j] | s[nv * 3 + j] << 8) & 65535; pz = pz + Zig(s[nv * 4 + j] | s[nv * 5 + j] << 8) & 65535; na = na + Zig(s[nv * 6 + j] | s[nv * 7 + j] << 8) & 65535; nb = nb + Zig(s[nv * 8 + j] | s[nv * 9 + j] << 8) & 65535;
+                    w.P = new Vector3(-(lo.x + px * q.x), lo.y + py * q.y, lo.z + pz * q.z);
+                    float ox = (short)na / 255f, oy = (short)nb / 255f, oz = 1 - Mathf.Abs(ox) - Mathf.Abs(oy); if (oz < 0) { float t = ox; ox = (1 - Mathf.Abs(oy)) * (t < 0 ? -1 : 1); oy = (1 - Mathf.Abs(t)) * (oy < 0 ? -1 : 1); }
                     float r = 32767f / Mathf.Sqrt(ox * ox + oy * oy + oz * oz); w.Nx = (short)(-ox * r); w.Ny = (short)(oy * r); w.Nz = (short)(oz * r);
-                    w.Tint = new Color32(s[o + 10], s[o + 11], s[o + 12], s[o + 13]); w.Mat = new Color32(s[o + 14], s[o + 15], s[o + 16], s[o + 17]);
+                    c0 += Zig(s[nv * 10 + j]); c1 += Zig(s[nv * 11 + j]); c2 += Zig(s[nv * 12 + j]); c3 += Zig(s[nv * 13 + j]); m0 += Zig(s[nv * 14 + j]); m1 += Zig(s[nv * 15 + j]); m2 += Zig(s[nv * 16 + j]); m3 += Zig(s[nv * 17 + j]);
+                    w.Tint = new Color32((byte)c0, (byte)c1, (byte)c2, (byte)c3); w.Mat = new Color32((byte)m0, (byte)m1, (byte)m2, (byte)m3);
                 }
-                s = b.Slice(i, ni * wide); if (wide == 2) for (int j = 0; j < ni; j++) x[j] = U16(s, j * 2); else for (int j = 0; j < ni; j++) x[j] = MemoryMarshal.Read<int>(s.Slice(j * 4, 4)); i += ni * wide; i = (i + 3) & ~3;
+                s = b.Slice(i, ni * 3); int top = 0; for (int j = 0; j < ni; j++) { int u = top - (s[j] | s[ni + j] << 8 | s[ni * 2 + j] << 16); if (u == top) top++; x[j] = u; } i += ni * 3; i = (i + 3) & ~3;
                 for (int j = 0; j + 2 < ni; j += 3) (x[j + 1], x[j + 2]) = (x[j + 2], x[j + 1]);   // mirrored, so turned
             }
             return m.Nodes.Length == 0 ? null : m;   // an empty file counts as missing
         }
-        static int U16(ReadOnlySpan<byte> s, int o) => s[o] | s[o + 1] << 8;
+        static int Zig(int z) => (z >> 1) ^ -(z & 1);
         static Bounds Span(Vector3 lo, Vector3 hi) { var b = new Bounds(); b.SetMinMax(lo, hi); return b; }
         internal static Mesh Build(string name, Vtx[] v, int nv, int[] x, int ni, Bounds bounds)
         {

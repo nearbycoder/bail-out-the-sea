@@ -1,4 +1,4 @@
-# Trailer: 40 seconds, 11 shots and a title
+# Trailer: 44 seconds, 11 shots and a title
 
 Real gameplay only, filmed in the shipped build with `tools/film.sh <name> <seconds> "<commands>"` -> `build/captures/<name>.mp4` (1920x1080, 60 fps). No HUD, no pointer, unless the row says so. Film each shot 1 s longer than its length: `make.sh` skips the first half second. Motion must already be running when the shot starts. Then run `trailer/make.sh`.
 
@@ -17,8 +17,12 @@ A tide gauge runs down the left edge for the whole film and drops to the depth o
 | 9 | `t09-fleet` | 4.0 s | 9, 330 m | The Admiral Gladys at dusk, lamps along her, the boat tiny in front. The swimming pool swings in and scoops. | Get a bigger bucket. |
 | 10 | `t10-trench` | 4.0 s | 12, 780 m | Almost black. Her lamp, then the jellies light up one after another. | It gets dark. |
 | 11 | `t11-chain` | 3.0 s | 12, 840 m | Tilt up the chain from the dark to a pinprick of moon. Do not show the plug. | |
-| - | title | 4.0 s | | Made by `make.sh`: title over the last frame of shot 11, "Free in your browser" and the address. | |
+| - | title | 5.0 s | | Made by `make.sh`: title over the last second of shot 1, gone soft, "Free in your browser" and the address. | |
 
 Missing clips are skipped, so a first cut can be made with five of them. Shots 1, 3, 6, 9 and 10 matter most.
 
-**Music:** `build/captures/music.wav` (or .ogg, .mp3). Without it `make.sh` takes the longest track in `game/Assets/Resources/Audio`. Lengths are multiples of half a second; set `OFFSET=<seconds>` to start the music at the bar you want.
+**Music:** `make.sh` mixes the game's own first tune (`Resources/Audio/Music/rooftops_a, _b, _c`, 51 s) with its stems coming in one after another. Another file: `MUSIC=<file> OFFSET=<seconds>`, or put it at `build/captures/music.wav`.
+
+**Lettering:** `node trailer/captions.mjs` draws `trailer/art/*.png` in Chrome with the site's fonts. Only needed when a caption changes; the pictures are in the repository.
+
+**A try-out that does not touch the site:** `DRAFT=1 CAPTURES=<folder> SITE_OUT=/tmp/x PRESS_OUT=/tmp/x trailer/make.sh`.

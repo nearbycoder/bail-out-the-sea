@@ -1,4 +1,5 @@
 #!/bin/bash
+[ -n "$BAIL_HEAVY" ] || { export BAIL_HEAVY=1; exec nice -n 15 flock /tmp/bail-heavy.lock "$0" "$@"; }   # one compile, bake or render of this project at a time: four games share the machine
 # Compiles one model file with the kit and writes build/models/*.bsm:  models/build.sh town [model names]   (no names: all of them)
 # Every file builds in its own light bloodshot checkout in memory (build/ram/bs-<file>), so nobody waits for anybody. DO NOT copy the bloodshot checkout yourself: the disk is overloaded, a copy takes minutes.
 R="$(cd "$(dirname "$0")/.." && pwd)"; F="$1"; shift; O="$R/build/models"; T="bail_$F"; [ -f "$R/models/$F.blood" ] || { echo "no models/$F.blood"; exit 2; }

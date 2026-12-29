@@ -31,7 +31,7 @@
   <a class="bar-name" href="#top">Bail Out the Sea</a>
   <span class="bar-at" id="bar-at" aria-hidden="true"></span>
   <nav aria-label="On this page">
-    <a href="#trailer">Trailer</a>
+    <a href="#trailer" data-needs="trailer" hidden>Trailer</a>
     <a href="#verb">How it works</a>
     <a href="#lab">Graphics lab</a>
     <a href="#downloads">Downloads</a>
@@ -85,8 +85,8 @@
     <header><b>The Harbour Board of Lower Pell</b><i>Form 9 (Sea, Removal of)</i></header>
     <p>The Board notes your application to remove the sea.</p>
     <p>Please state reason.</p>
-    <p class="answer">It is on top of my house.</p>
-    <p>The Board pays by the bucket. The Board does not supply the bucket.</p>
+    <p class="answer">It is in the way.</p>
+    <p>One bucket is enclosed. Kindly return it in the condition in which you found it, which was poor.</p>
     <footer><span class="sig">E. Pell<small>Clerk</small></span><span class="stamp" aria-hidden="true"><b>Noted</b><small>Lower Pell</small></span></footer>
   </article>
   <div class="beside">
@@ -96,7 +96,7 @@
   </div>
 </section>
 
-<section class="band trailer" id="trailer" data-depth="8" aria-labelledby="h-trailer">
+<section class="band trailer" id="trailer" data-needs="trailer" hidden data-depth="8" aria-labelledby="h-trailer">
   <h2 id="h-trailer" class="vh">Trailer</h2>
   <figure class="screen">
     <video id="film" poster="assets/trailer-poster.jpg" preload="none" playsinline width="1920" height="1080" aria-label="Trailer for Bail Out the Sea"></video>
@@ -121,7 +121,7 @@
 
 <section class="act act-2" data-depth="28" aria-labelledby="a2">
   <img src="assets/act-2.jpg" width="1920" height="1080" loading="lazy" alt="A drained street of wet cobbles with a red and cream tram, washing lines and shopfronts in clean morning light.">
-  <div class="act-words"><p class="metres">28 to 48 m</p><h2 id="a2">Streets</h2><p>The tram is running a little late. Mr Pell of the Harbour Board used to live at number 14, and asks if you would mind his kettle.</p></div>
+  <div class="act-words"><p class="metres">28 to 48 m</p><h2 id="a2">Streets</h2><p>The tram is running a little late. Mr Pell of the Harbour Board used to live at number 14. If the kettle is still on the stove, he would rather you did not say.</p></div>
 </section>
 
 <section class="band where" data-depth="38" aria-labelledby="h-where">
@@ -152,7 +152,7 @@
     <li style="--s:1"><img src="assets/pails/pail-8.png" width="600" height="600" loading="lazy" alt=""><b>Swimming pool</b></li>
   </ol>
   <div class="cols">
-    <p>The chandler sells tools from a barge. Each one hangs on a peg, and each one changes what a throw does.</p>
+    <p>The chandler sells tools from a barge. They hang on pegs, and most of them change how you play.</p>
     <p>Machines come along to help: hand pumps, a siphon, windmill screws, a beam engine called the Duchess, and in time a whale.</p>
     <p>When the moon has had enough she brings the tide back in. You keep everyone and everything with a name, and the next go down is much, much faster.</p>
   </div>
@@ -160,11 +160,11 @@
 
 <section class="act act-4" data-depth="140" aria-labelledby="a4">
   <img src="assets/act-4.jpg" width="1920" height="1080" loading="lazy" alt="The hull of a great rusted liner in blue dusk with lamps lit along it and mist between the wrecks.">
-  <div class="act-words"><p class="metres">140 to 400 m</p><h2 id="a4">The fleet</h2><p>Three hundred years of ships, in heaps. The Admiral Gladys has been down here the longest. Her engine is still warm, which nobody at the Board will discuss.</p></div>
+  <div class="act-words"><p class="metres">140 to 400 m</p><h2 id="a4">The fleet</h2><p>Three hundred years of ships, in heaps. The Admiral Gladys went down in the middle of a party. Her engine is still warm, which nobody at the Board will discuss.</p></div>
 </section>
 
 <section class="band lab" id="lab" data-depth="280" aria-labelledby="h-lab">
-  <div class="lab-head"><h2 id="h-lab">Switch the sea off, one part at a time.</h2><p>The settings have a graphics lab with twelve switches. These are pictures from it: same place, same moment, one thing on or off.</p></div>
+  <div class="lab-head"><h2 id="h-lab">Switch the sea off, one part at a time.</h2><p>The settings have a graphics lab with twelve switches. <span id="lab-from">These are drawings of what each one does.</span></p></div>
   <div class="lab-tabs" id="lab-tabs" role="tablist" aria-label="Techniques"></div>
   <figure class="compare" id="compare" role="tabpanel" aria-labelledby="lab-0">
     <img class="off" id="lab-off" src="assets/lab/01-off.jpg" width="1600" height="900" loading="lazy" alt="">

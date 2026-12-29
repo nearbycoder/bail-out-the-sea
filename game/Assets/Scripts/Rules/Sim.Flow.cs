@@ -7,19 +7,29 @@ namespace Bail.Rules
     {
         // ---- the shape of the sea: how many litres one metre takes. Tuned with bot/run.sh tune; straight lines between these on a log scale.
         public static readonly double[] LpmAt = { 0, 6, 18, 28, 38, 48, 60, 90, 140, 200, 280, 400, 550, 700, 850, 1000 };
-        public static double[] Lpm = { 250, 997, 59785, 65962, 1.524e5, 2.207e6, 3.04e6, 1.2e8, 1.497e8, 2.862e9, 5.614e11, 6.251e13, 4.747e18, 1.941e20, 5.441e20, 1.179e21 };
+        public static double[] Lpm = { 250, 884, 60640, 62460, 1.807e5, 2.391e6, 7.477e6, 2.297e8, 4.338e8, 1.068e10, 3.608e12, 1.022e13, 1.249e17, 6.405e18, 7.156e18, 3.043e19 };
         public const double Bottom = 1000, TideFrom = 20, HeaveNeed = 17, HeaveBeat = 7;
-        /// <summary>The way back to the old best at the flow of the moment: seconds for the whole of it, and the pace (seconds for the whole) of its last stretch. EbbStep: seconds of patience every two per cent deeper pays back.</summary>
-        const double BackSlow = 170, BackLast = 1100, EbbStep = 80, EbbMost = 290;
+        /// <summary>The way back to the old best at the flow of the moment: seconds for the whole of it, and the pace (seconds for the whole) of its last stretch. EbbStep: seconds of patience every step deeper (two per cent, at most 7 m) pays back. EbbAlone: how fast patience grows while nobody throws or nobody is there.</summary>
+        const double BackSlow = 170, BackLast = 1100, EbbStep = 78, EbbMost = 465, EbbAlone = .12;
         static double Curve(double level) { int i = 0; while (i < LpmAt.Length - 2 && level > LpmAt[i + 1]) i++; double t = Math.Clamp((level - LpmAt[i]) / (LpmAt[i + 1] - LpmAt[i]), 0, 1); return Math.Exp(Math.Log(Lpm[i]) * (1 - t) + Math.Log(Lpm[i + 1]) * t); }
         /// <summary>Litres it takes to lower the sea by one metre here and now. Metres drained before go much faster; the last stretch before the old best thickens gently.</summary>
         public double LitresPerMetre => PerMetre(S.Level);
         double PerMetre(double level)
         {
-            double full = Curve(level); if (odd == "thick") full *= 2; if (S.Endless == 0 && (level >= S.EverBest || S.Tides == 0)) return full * Math.Exp(-Math.Clamp((S.Ebb - 45) / 35, 0, 7));   // the ebb: whoever keeps throwing is never stuck, and whoever stays slow keeps the help
-            double t = S.Endless > 0 ? 1 : Math.Clamp((S.EverBest - level) / (S.EverBest * .06 + 1), 0, 1), sea = Own("k_sea") ? 1 : 0, easy = Math.Max(120 * Math.Pow(full / 250, S.Endless > 0 ? .6 : .57) / (1 + 2 * sea), Math.Max(Flow, bucket * blobs / swing) * (S.Endless > 0 ? 500 : 80 - 30 * sea) / S.EverBest);
-            if (S.Endless == 0) { double now = Math.Max(Flow, bucket * .15) / S.EverBest; easy = Math.Min(easy, now * BackSlow); full = Math.Min(full, now * BackLast); }   // the way back is short for everybody, however little is left after a high tide
+            double full = Curve(level); if (odd == "thick") full *= 2; if (S.Endless == 0 && (level >= S.EverBest || S.Tides == 0)) return full * Math.Exp(-Math.Clamp((S.Ebb - 45) / 35, 0, 12));   // the ebb: whoever keeps throwing is never stuck, and whoever stays slow keeps the help
+            double t = S.Endless > 0 ? 1 : Math.Clamp((S.EverBest - level) / (S.EverBest * .06 + 1), 0, 1), sea = Own("k_sea") ? 1 : 0, easy = Math.Max(120 * Math.Pow(full / 250, S.Endless > 0 ? .6 : .57) / (1 + 2 * sea), Math.Max(Flow, bucket * blobs / swing) * (S.Endless > 0 ? 420 / EndlessPace : 80 - 30 * sea) / S.EverBest);
+            if (S.Endless == 0) { double now = Math.Max(Flow, bucket * .15) / S.EverBest; easy = Math.Min(easy, now * BackSlow / (1 + 2 * sea)); full = Math.Min(full, now * BackLast); }   // the way back is short for everybody, however little is left after a high tide
             return Math.Min(full, Math.Exp(Math.Log(full) * (1 - t) + Math.Log(easy) * t));
+        }
+        /// <summary>Endless is a race: how fast the sea goes, about .6 (careless) to 2 (a long scale, and this go's odd rule used well).</summary>
+        public double EndlessPace
+        {
+            get
+            {
+                double p = .75 + .75 * Math.Min(1, S.Streak / (odd == "bells" ? 60.0 : 30.0));
+                switch (odd) { case "near": p *= 1.1; break; case "hands": p *= sinceThrow < 3 ? 1.25 : .7; break; case "wash": p *= .9 + .5 * S.Gates[1]; break; case "gale": p *= .9 + .3 * S.Wind; break; case "thick": p *= .8; break; case "choirs": p *= S.SingLeft > 0 ? 1.3 : .9; break; case "bells": p *= S.Streak > 0 ? 1.3 : .7; break; }
+                return p;
+            }
         }
         /// <summary>True while the sea remembers this depth and lets go of it quickly.</summary>
         public bool Remembered => S.Level < S.EverBest - .5 && S.Tides + S.Endless > 0;
@@ -77,8 +87,8 @@ namespace Bail.Rules
         {
             S.Time += dt; S.TideTime += dt; S.Still += dt; if (S.PlugOut) return; S.RunTime += dt; S.HeaveClock = (S.HeaveClock + dt / HeaveBeat) % 1; if (tideLeft > 0 && (tideLeft -= dt) <= 0) Say(Ev.TideDone, null, S.Tides);
             throwRoom = Math.Min(2 * blobs + 2, throwRoom + dt * 1.3 * blobs / swing); second += dt; bool tick = second >= 1; if (tick) { second = 0; Refresh(); }
-            race = Math.Min(S.EverBest * .06, race + dt * S.EverBest / (S.Endless > 0 ? 400 : 45));
-            if (S.EverBest > S.EbbFrom * 1.02 + .05) { S.EbbFrom = S.EverBest; S.Ebb = Math.Max(0, S.Ebb - EbbStep); } else if (!away && !Remembered && (sinceThrow += dt) < 15) S.Ebb = Math.Min(EbbMost, S.Ebb + dt);
+            race = Math.Min(S.EverBest * .06, race + dt * S.EverBest / (S.Endless > 0 ? 380 / EndlessPace : 45));
+            if (S.EverBest > S.EbbFrom + Math.Min(S.EbbFrom * .02 + .05, 7)) { S.EbbFrom = S.EverBest; S.Ebb = Math.Max(0, S.Ebb - EbbStep); } else if (!Remembered) S.Ebb = Math.Min(EbbMost, S.Ebb + dt * (!away && (sinceThrow += dt) < 15 ? 1 : EbbAlone));
             // weather
             S.Cloud = Unit(S.Cloud - S.Cloud * dt / (Own("kite") ? 330 : 110)); double blow = odd == "gale" ? 1 : Math.Max(S.Cloud, Own("k_wind") && Unlocked(Dest.Sky) ? .5 : 0); S.Wind = Unit(S.Wind + (blow - S.Wind) * (1 - Math.Exp(-dt / 6))); wind = 1 + S.Wind * (Own("barometer") ? 2.2 : 1.3);
             // machines and people
@@ -100,7 +110,7 @@ namespace Bail.Rules
         void Second()
         {
             if (Unlocked(Dest.Gardens)) { int p = (int)Math.Min(20000, 5 * Math.Pow(1 + S.Green / 900, .245) * (Own("homes") ? 1.5 : 1) * (Own("k_roof") ? 1.5 : 1)); if (S.Green < 200) p = 0; if (p > S.People) { S.People = p; Say(Ev.Person, null, p); } }
-            foreach (var l in Story.Letters) if (l.AtLevel <= S.EverBest && (S.Still > 40 || S.EverBest > l.AtLevel * 1.06 + 1 || S.Level >= Bottom) && !S.Letters.Contains(l.Id)) { S.Letters.Add(l.Id); Say(Ev.Letter, l.Id); break; }
+            foreach (var l in Story.Letters) if ((l.AtLevel <= S.EverBest || l.AtLevel > Story.AfterTide && l.AtLevel <= Story.AfterTide + S.Tides) && (S.Still > 55 || S.EverBest > l.AtLevel * 1.06 + 1 || S.Level >= Bottom) && !S.Letters.Contains(l.Id)) { S.Letters.Add(l.Id); Say(Ev.Letter, l.Id); break; }
             S.FindClock += 1; if (S.FindClock > 240 && rate > 0) { S.FindClock = 0; S.FindTally += 500; Fish(); }
             if (S.AutoSluice && Own("k_sluice")) { double sky = Unlocked(Dest.Sky) ? S.Cloud > .9 ? .08 : S.Cloud < .6 ? .4 : .2 : 0, green = Unlocked(Dest.Gardens) ? .22 : 0; Gates(1 - sky - green, green, sky); }
             if (S.AutoBuy && Own("k_steward")) for (int i = 0; i < SlotCount; i++) { var m = S.Slots[i].Machine; for (int j = 0; j < 5 && !string.IsNullOrEmpty(m) && CostOf(m) < S.Coin * .2 && Buy(m); j++) { } }
@@ -136,7 +146,6 @@ namespace Bail.Rules
         public void HighTide()
         {
             if (!CanTide) return; double f = FlotsamIfTide, was = S.Level; S.Tides++; S.Flotsam += f; S.FlotsamEver += f; Surface(Own("k_ladder") ? S.EverBest * .2 : 0); tideLeft = 7; Say(Ev.TideStart, null, f, was);
-            foreach (var l in Story.Letters) if (l.AtLevel == Story.AfterTide + S.Tides && !S.Letters.Contains(l.Id)) { S.Letters.Add(l.Id); Say(Ev.Letter, l.Id); }
         }
         void Surface(double level)
         {

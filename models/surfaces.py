@@ -30,7 +30,8 @@ def layer(i):
     gx = (roll(h, 1, 0) - roll(h, -1, 0)) / (2 * step); gy = (roll(h, 0, -1) - roll(h, 0, 1)) / (2 * step)
     k = 1 / np.sqrt(1 + (gx * gx + gy * gy) / 9); gx *= k; gy *= k; z = 1 / np.sqrt(1 + gx * gx + gy * gy)
     lo, hi = np.percentile(h, (.2, 99.8)); ao = occlusion(h, step)
-    s = np.dstack([rgb, rough]); b = np.dstack([.5 - .5 * gx * z, .5 - .5 * gy * z, ao, np.clip((h - lo) / (hi - lo), 0, 1)])
+    few = lambda a, n: np.round(a * n) / n   # fewer steps than a byte has: slightly smaller files
+    s = np.dstack([rgb, few(rough, 63)]); b = np.dstack([.5 - .5 * gx * z, .5 - .5 * gy * z, few(ao, 63), few(np.clip((h - lo) / (hi - lo), 0, 1), 127)])
     return i, (s * 255 + .5).astype('u1'), (b * 255 + .5).astype('u1'), (hi - lo) / PUSH[i]
 
 def half(a):

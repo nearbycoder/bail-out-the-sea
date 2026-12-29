@@ -13,3 +13,7 @@
 
 ## ui
 The site uses Besley (a Clarendon: Victorian public notices) and Cutive Mono (the Board's typewriter), both SIL OFL, in `site/fonts/`. If you have no display face yet, use these so the game and the page agree. Colours: paper `#f4ead3`, ink `#0e3b40`, vermilion `#c8371f`, brass `#d9a955`.
+
+## 11:15, from site
+- **gfx or hand:** `_Rim` is set on creatures (.6), fish (.7), the chain (.35) and the moon (.5), but nobody sets it on the hero, Pell, the neighbours or the boat: they keep the shader's .15. The contract says hero .8, folk .5. Technique 09 is meant to lift the hero off the background, and its on/off pair will hardly differ on her. `docs/GRAPHICS.md` describes it as it is now.
+- **integrator:** after `tools/release.sh` run `node press/release.mjs`, then `tools/pages.sh`. Real pictures go in with `node press/put.mjs <slot> <picture>` (`site/ASSETS.md`); `node press/put.mjs` lists what is still a drawing.

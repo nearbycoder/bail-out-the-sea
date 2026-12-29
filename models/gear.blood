@@ -195,8 +195,8 @@ priv fn skull(q: bloodshot.V3, w: Who) -> f32 {
     d = cut(d, -(m.sub(v(EX, EY, 0.138)).length() - 0.0300), 0.016)
     // lids: a thick skin over the ball, cut to the shape of the opening
     let c = m.sub(v(EX, EY, EZ)); let ball = c.length(); let det = if w.id == 0u32 { 0.10f32 } else if w.id == 6u32 { -0.10f32 } else { 0.0f32 }
-    let up = (if w.id == 0u32 { 0.0078 } else if w.id == 3u32 { 0.0118 } else { 0.0092 }) - det * 0.6 * (EX - m.x) * 1.0 - 9.0 * (c.x + 0.002) * (c.x + 0.002) - 0.004 * old - det * 0.02; let lo = -0.0150 + 9.0 * c.x * c.x + (if w.id == 4u32 { 0.003 } else { 0.0 })
-    let lid = mx(ball - ER - 0.0052, mn(-(c.y - up), c.y - lo)); lid = mx(ball - ER - 0.0052, -mn(c.y - lo, up - c.y))
+    let up = (if w.id == 0u32 { 0.0078 } else if w.id == 3u32 { 0.0118 } else if w.id == 5u32 { 0.0116 } else { 0.0098 }) - det * 0.6 * (EX - m.x) * 1.0 - 9.0 * (c.x + 0.002) * (c.x + 0.002) - 0.004 * old - det * 0.02; let lo = -0.0150 + 9.0 * c.x * c.x + (if w.id == 4u32 { 0.003 } else { 0.0 })
+    let lid = mx(ball - ER - 0.0052, mn(c.y - lo, up - c.y)) // skin above the upper edge and below the lower one, never between them
     d = un(d, lid, 0.005); d = cut(d, -(ball - ER + 0.0010), 0.0010)
     d = un(d, cap(m, v(0.026, EY - 0.0240, 0.1140), v(0.062, EY - 0.0225, 0.1030), 0.0050, 0.0042), 0.008)
     // nose
@@ -417,9 +417,55 @@ priv fn hero() -> Model {
 
 // ------------------------------------------------------------------ everybody else
 priv fn on(w: Who, far: bool, step: f32, k: Bit, lo: bloodshot.V3, hi: bloodshot.V3, n: u64) -> bloodshot.Mesh3D { moved(cl(k, w, 1.0, lo, hi, step, n, far), heady(w)) }
+/// Somebody across the water: thirty pixels of coat, hat and boots, and it must still be clear who it is.
+priv fn egg(c: bloodshot.V3, r: bloodshot.V3, n: u32) -> bloodshot.Mesh3D { moved(bloodshot.Mesh3D.icosphere(1.0, n), bloodshot.Transform3D { x: v(r.x, 0.0, 0.0), y: v(0.0, r.y, 0.0), z: v(0.0, 0.0, r.z), origin: c }) }
+priv fn brim(m: bloodshot.Mesh3D) -> bloodshot.Mesh3D { let o = mesh(); for (a, b, c) in [(v(-0.105, 0.206, 0.085), v(-0.075, 0.176, 0.195), v(0.075, 0.176, 0.195)), (v(-0.105, 0.206, 0.085), v(0.075, 0.176, 0.195), v(0.105, 0.206, 0.085))] { flat3(mut o, a, b, c); flat3(mut o, a.sub(v(0.0, 0.004, 0.0)), c.sub(v(0.0, 0.004, 0.0)), b.sub(v(0.0, 0.004, 0.0))) }; put(mut o, m, at(0.0, 0.0, 0.0)); o }
+priv fn folk_far(w: Who, tag: str) -> Model {
+    let m = model("${tag}_far"); let g = w.hr / 0.262; let tall = w.sh - w.hem
+    let coat = if w.id == 1u32 { "oilskin_navy" } else if w.id == 2u32 { "oilskin_green" } else if w.id == 3u32 { "oilskin_red" } else if w.id == 4u32 { "cloth_brown" } else { "canvas_blue" }
+    let legs_ = if w.id == 2u32 { "cloth_brown" } else if w.id == 3u32 { "canvas_blue" } else { "cloth_dark" }; let boot = if w.id == 3u32 { "oilskin_yellow" } else if w.id == 5u32 { "cloth_dark" } else { "rubber" }
+    let skin = if w.id == 1u32 || w.id == 5u32 { "skin_a" } else if w.id == 2u32 { "skin_b" } else { "skin_c" }
+    // the coat, wide at the hem, rounder in front the more there is inside it
+    let deep = 0.82 + 0.08 * w.belly; let mid = w.cr + (w.hr - w.cr) * 0.52 + 0.018 * w.belly
+    let body = lathe([p(0.0, w.hem + 0.05), p(w.hr * 0.97, w.hem), p(w.hr, w.hem + 0.03), p(mid, w.hem + 0.45 * tall), p(w.cr + 0.004, w.sh - 0.09), p(w.cr * 0.66, w.sh + 0.005), p(0.070 * w.hs, w.neck + 0.03), p(0.0, w.neck + 0.03)], 10u32)
+    m.add("body", coat, moved(body, bloodshot.Transform3D { x: v(1.0, 0.0, 0.0), y: v(0.0, 1.0, 0.0), z: v(0.0, 0.0, deep), origin: v(0.0, 0.0, 0.016 * w.belly) }))
+    let lg = mesh(); let bo = mesh(); let ar = mesh(); let ha = mesh()
+    for s in [-1.0f32, 1.0f32] {
+        let lx = w.hr * 0.355 * s; let big = w.bt >= 0.2; let k = if w.id == 3u32 { 0.80f32 } else { 1.0 }
+        lg.push_tube(v(lx * 0.94, w.hem + 0.08, 0.0), v(lx, w.bt - 0.03, -0.006), bloodshot.TubeOptions { r0: 0.088 * g, r1: 0.070 * g, segments: 6u64, cap: false })
+        cone(mut bo, v(lx, w.bt, -0.006), v(lx, 0.0, 0.0), (if big { 0.082f32 } else { 0.060 }) * k, 0.066 * k, 6u64)
+        cone(mut bo, v(lx, 0.050 * k, 0.0), v(lx + 0.022 * s, 0.044 * k, 0.155 * k), 0.060 * k, 0.046 * k, 6u64)
+        let a = v(w.sw * 0.93 * s, w.sh - 0.035, 0.0); let e = elbow(w); let h = wrist(w); let b = v(w.sw * s + e.x * s, w.sh + e.y, e.z); let c = v(w.sw * s + h.x * s, w.sh + h.y, h.z)
+        cone(mut ar, a, b, w.sl * 1.02, w.sl * 0.92, 6u64); cone(mut ar, b, c, w.sl * 0.92, w.sl * 0.88, 6u64); put(mut ha, egg(c.add(v(-0.004 * s, -0.052, 0.012)), v(0.040, 0.066, 0.050).mul(w.sl / 0.075), 0u32), at(0.0, 0.0, 0.0))
+    }
+    m.add("body", legs_, move lg); m.dyed("body", boot, move bo, |q, n| if q.y < 0.02 { ink(0x14100C, 0.6) } else { 0u32 }); m.add("body", coat, move ar); m.add("body", if w.id == 3u32 { "canvas_blue" } else { skin }, move ha)
+    // the head
+    let old = if w.id == 4u32 { 0.008f32 } else { 0.0 }; let hd = egg(v(0.0, 0.146, 0.004), v(0.116 - old, 0.158, 0.122), 1u32); put(mut hd, bloodshot.Mesh3D.octahedron(0.017 + 0.008 * w.nose), at(0.0, 0.118, 0.128)); let red = w.id
+    m.dyed("body", skin, moved(hd, heady(w)), |q0, n| { let q = unhead(q0, w); if q.z > 0.128 { ink(0xC24A34, 0.40) } else if ab(q.x) > 0.05 && q.z > 0.05 && q.y < 0.12 { ink(0xC24A34, if red == 2u32 || red == 5u32 { 0.35 } else { 0.22 }) } else { 0u32 } })
+    let ey = mesh(); for s in [-1.0f32, 1.0f32] { put(mut ey, bloodshot.Mesh3D.octahedron(0.017), at(0.046 * s, 0.150, 0.108)) }; m.add("body", "rubber", moved(ey, heady(w)))
+    if w.id == 1u32 {
+        m.add("body", "hair_grey", moved(egg(v(0.0, 0.125, -0.030), v(0.134, 0.105, 0.112), 1u32), heady(w))); m.dyed("body", "hair_grey", moved(egg(v(0.0, 0.080, 0.120), v(0.074, 0.021, 0.022), 0u32), heady(w)), |q, n| ink(0xF4EEE2, 0.30))
+        m.dyed("body", "cloth_dark", moved(brim(lathe([p(0.0, 0.200), p(0.139, 0.200), p(0.141, 0.242), p(0.174, 0.276), p(0.120, 0.312), p(0.0, 0.322)], 10u32)), heady(w)), |q0, n| { let q = unhead(q0, w); if q.y < 0.21 && q.z > 0.08 { ink(0x0C0C10, 0.9) } else { ink(0x1F3350, 0.55) } })
+    } else if w.id == 2u32 {
+        m.dyed("body", "canvas_red", moved(egg(v(0.0, 0.158, -0.034), v(0.146, 0.166, 0.138), 1u32), heady(w)), |q, n| ink(0x4A1410, 0.12)); m.dyed("body", "canvas_red", moved(egg(v(0.0, 0.006, 0.060), v(0.080, 0.036, 0.060), 0u32), heady(w)), |q, n| ink(0xF6E8CC, 0.25)); m.add("body", "hair_dark", moved(egg(v(0.0, 0.244, 0.066), v(0.066, 0.022, 0.036), 0u32), heady(w)))
+    } else if w.id == 3u32 {
+        m.dyed("body", "canvas_blue", moved(lathe([p(0.0, 0.176), p(0.148, 0.176), p(0.154, 0.218), p(0.143, 0.250), p(0.096, 0.318), p(0.0, 0.342)], 10u32), heady(w)), |q0, n| if unhead(q0, w).y < 0.222 { ink(0xB4443A, 0.9) } else { ink(0x1C2E40, 0.15) }); m.dyed("body", "canvas_blue", moved(egg(v(0.0, 0.376, -0.012), v(0.060, 0.058, 0.060), 0u32), heady(w)), |q, n| ink(0xF4EAD4, 0.94))
+        m.dyed("body", "canvas_blue", at_neck(lathe([p(0.070, -0.030), p(0.120, -0.022), p(0.132, 0.010), p(0.116, 0.044), p(0.070, 0.050)], 8u32), w), |q, n| ink(0xF4EAD4, 0.45))
+    } else if w.id == 4u32 {
+        m.dyed("body", "hair_grey", moved(egg(v(0.0, 0.034, 0.072), v(0.086, 0.094, 0.058), 1u32), heady(w)), |q, n| ink(0xF6F2E8, 0.55)); m.dyed("body", "hair_grey", moved(egg(v(0.0, 0.120, -0.040), v(0.128, 0.090, 0.098), 0u32), heady(w)), |q, n| ink(0xF2EEE4, 0.45))
+        m.dyed("body", "cloth_brown", moved(brim(lathe([p(0.0, 0.196), p(0.142, 0.196), p(0.164, 0.234), p(0.112, 0.278), p(0.0, 0.292)], 10u32)), heady(w)), |q, n| ink(0x3A2A1C, 0.30))
+    } else {
+        m.add("body", "cloth_white", moved(lathe([p(0.0, 0.196), p(0.141, 0.196), p(0.143, 0.262), p(0.182, 0.312), p(0.166, 0.384), p(0.0, 0.420)], 10u32), heady(w))); m.dyed("body", "hair_dark", moved(egg(v(0.0, 0.080, 0.122), v(0.078, 0.022, 0.022), 0u32), heady(w)), |q, n| ink(0x7A5238, 0.4)); m.dyed("body", "hair_dark", moved(egg(v(0.0, 0.125, -0.036), v(0.130, 0.090, 0.104), 0u32), heady(w)), |q, n| ink(0x7A5238, 0.4))
+        let ap = sheet(6u64, 3u64, false, 60.0, |u, t| { let y = w.hem - 0.06 + (tall - 0.08) * t; let f = mx(0.0, (y - w.hem) / tall); let r = (if f < 0.45 { w.hr + (mid - w.hr) * f / 0.45 } else { mid + (w.cr - mid) * (f - 0.45) / 0.46 }) + 0.016; let a = (u * 2.0 - 1.0) * (if t > 0.6 { 0.62 } else { 1.45 }); v(sn(a) * r, y, cs(a) * r * deep + 0.016 * w.belly + 0.004) }); m.dyed("body", "cloth_white", move ap, |q, n| ink(0xC9A56A, 0.30 * ramp(w.hem + 0.10, w.hem - 0.06, q.y)))
+    }
+    if w.id != 5u32 { let bt = mesh(); for i in 0..2 { let y = w.hem + tall * (0.42 + 0.30 * i.to_f32()); let r = if i == 0 { mid + 0.004 } else { w.cr + (mid - w.cr) * 0.36 + 0.004 }; put(mut bt, bloodshot.Mesh3D.octahedron(0.018), at(0.0, y, r * deep + 0.016 * w.belly)) }; m.add("body", if w.id == 1u32 { "brass" } else if w.id == 3u32 { "wood_new" } else { "wood_dark" }, move bt) }
+    m
+}
+priv fn at_neck(m: bloodshot.Mesh3D, w: Who) -> bloodshot.Mesh3D { moved(m, at(0.0, w.neck, 0.0)) }
 priv fn folk(w: Who, far: bool) -> Model {
     let tag = if w.id == 1u32 { "folk_a" } else if w.id == 2u32 { "folk_b" } else if w.id == 3u32 { "folk_c" } else if w.id == 4u32 { "folk_d" } else if w.id == 5u32 { "folk_e" } else { "pell" }
-    let m = model(if far { "${tag}_far" } else { tag })
+    if far { return folk_far(w, tag) }
+    let m = model(tag)
     let mlo = v(-0.155, 0.03, -0.175); let mhi = v(0.155, 0.32, 0.10)
     if w.id == 1u32 {
         dress(mut m, w, "oilskin_navy", "oilskin_navy", "cloth_dark", "rubber", 0x14181E, "skin_a", false, far); face(mut m, w, "skin_a", 0xCE4A34, 0xA8504A, 0.0, false, far); eye(mut m, w, 0x4A6E8E, far)
@@ -496,7 +542,7 @@ priv fn cat_head(q: bloodshot.V3) -> f32 {
     let m = side(q); let fur = 0.0011 * sn(q.y * 210.0 + 3.0 * sn(q.x * 90.0)) * sn(q.x * 190.0 + q.z * 170.0)
     let d = ell(q, v(0.0, 0.052, 0.022), v(0.071, 0.060, 0.061)); d = un(d, ell(m, v(0.044, 0.036, 0.034), v(0.032, 0.028, 0.034)), 0.020)
     d = un(d, ell(m, v(0.0140, 0.0290, 0.0760), v(0.0190, 0.0150, 0.0180)), 0.010); d = un(d, ell(q, v(0.0, 0.0160, 0.0700), v(0.0160, 0.0105, 0.0150)), 0.010); d = un(d, cap(q, v(0.0, 0.064, 0.074), v(0.0, 0.044, 0.088), 0.013, 0.0085), 0.012)
-    d = cut(d, -cap(m, v(0.0290, 0.0570, 0.0660), v(0.0320, 0.0575, 0.1020), 0.0160, 0.0140), 0.004); let c = m.sub(v(0.0290, 0.0570, 0.0650)); let ball = c.length(); d = un(d, mx(ball - 0.0212, -mn(c.y + 0.0100, 0.0095 + 0.20 * c.x - c.y)), 0.004); d = cut(d, -(ball - 0.0160), 0.001)
+    d = cut(d, -cap(m, v(0.0290, 0.0570, 0.0660), v(0.0320, 0.0575, 0.1020), 0.0160, 0.0140), 0.004); let c = m.sub(v(0.0290, 0.0570, 0.0650)); let ball = c.length(); d = un(d, mx(ball - 0.0200, mn(c.y + 0.0125, 0.0095 + 0.20 * c.x - c.y)), 0.004); d = cut(d, -(ball - 0.0160), 0.001)
     // ears: thin, cupped, one of them has been in a fight
     let e = m.sub(v(0.0440, 0.092, 0.014)); let lean = v(e.x * 0.94 - e.y * 0.24, e.y * 0.94 + e.x * 0.24, e.z); let ear = mx(ab(lean.z + 9.0 * lean.x * lean.x) - 0.0062, ab(lean.x) - 0.034 * (1.0 - (lean.y + 0.02) / 0.078)); ear = mx(ear, -(lean.y + 0.022)) * 0.85 - 0.0022; if q.x > 0.0 { ear = cut(ear, -(lean.sub(v(-0.016, 0.026, 0.0)).length() - 0.0085), 0.002) }
     d = un(d, ear, 0.010); d = cut(d, -cap(q, v(0.0, 0.0365, 0.0960), v(0.0, 0.0280, 0.0930), 0.0010, 0.0014), 0.003)
