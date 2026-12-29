@@ -90,7 +90,7 @@ namespace Bail.Rules
         };
 
         public static readonly MachineDef[] Machines = {
-            new MachineDef { Id = "pump_hand", Name = "Hand Pump", Act = 1, Cost = 1100, Growth = 1.13, Rate = 3, Model = "pump_hand", Line = "Squeaks in F. Everything else in the harbour has had to tune to it.", Trait = "Steady. Asks for nothing. Give it a kick for a burst." },
+            new MachineDef { Id = "pump_hand", Name = "Hand Pump", Act = 1, Cost = 1000, Growth = 1.13, Rate = 3, Model = "pump_hand", Line = "Squeaks in F. Everything else in the harbour has had to tune to it.", Trait = "Steady. Asks for nothing. Give it a kick for a burst." },
             new MachineDef { Id = "siphon", Name = "Siphon", Act = 2, Cost = 2.7e6, Growth = 1.135, Rate = 300, Model = "siphon", Line = "Nobody on the Board can explain it, so nobody has forbidden it.", Trait = "The farther you lay the hose, the harder it pulls." },
             new MachineDef { Id = "screw_wind", Name = "Wind Screw", Act = 3, Cost = 8.3e7, Growth = 1.14, Rate = 2200, Model = "screw_wind", Line = "Invented by a Greek, sewn by a sailmaker, mended by you.", Trait = "Feels the wind twice. A full sky makes it fly." },
             new MachineDef { Id = "duchess", Name = "The Duchess", Act = 3, Cost = 1.5e9, Growth = 1.145, Rate = 10000, Model = "duchess", Line = "Forty tons of beam engine. Responds only to being kicked.", Trait = "Kick her and she runs at four times the speed." },

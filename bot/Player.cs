@@ -8,10 +8,13 @@ namespace Bail.Bot
     public sealed class Player
     {
         public enum Sort { Careful, Sloppy, Idle }
-        public readonly Sort Who; public Sim Sim = new(); public readonly List<(double T, double Level, string What)> Log = new(); public double Now, Gap, GapAt, Clock = 1.8e9, LastNews; public readonly double[] Reach = new double[Sim.LpmAt.Length]; public readonly List<(double T, double Was, double Back, double At30)> TideLog = new();
+        public readonly Sort Who; public Sim Sim = new(); public readonly List<(double T, double Level, string What)> Log = new(); public double Now, Gap, GapAt, NewGap, NewGapAt, LastNew, Clock = 1.8e9, LastNews; public readonly double[] Reach = new double[Sim.LpmAt.Length]; public readonly List<(double T, double Was, double Back, double At30)> TideLog = new();
         public readonly double[] MetreAt = new double[1002]; int deep = 0; public readonly Dictionary<string, (double Flow, double Rate, double Coin)> AtBuy = new(); public string Bad; Random r = new(7); double nextThrow, nextThink, tideAt, tideWas, at30; int step, awayCount; public Dictionary<string, double> Bought = new(); public double FirstPail, WorstWait; public bool Quiet;
         public Player(Sort w) { Who = w; for (int i = 0; i < Reach.Length; i++) Reach[i] = -1; Reach[0] = 0; Sim.Clock = () => Clock; }
-        void Note(string s, bool news = true) { if (!Quiet) Log.Add((Now, Sim.S.Level, s)); if (news) News(); }
+        void Note(string s, bool news = true) { if (!Quiet) Log.Add((Now, Sim.S.Level, s)); if (news) { New(s); News(); } }
+        /// <summary>Something never seen before: a new thing owned, a new vessel, a machine that looks different, a station, a find, a letter, a high tide, a lamp awake. Each counts once, so the way back after a high tide is not news.</summary>
+        public readonly List<(double T, double G)> Waits = new(); public readonly List<(double T, string Key)> NewAt = new();
+        readonly HashSet<string> once = new(); void New(string key) { if (key.StartsWith("back at") || !once.Add(key)) return; NewAt.Add((Now, key)); double g = Now - LastNew; if (g > 90) Waits.Add((Now, g)); if (g > NewGap) { NewGap = g; NewGapAt = Now; } LastNew = Now; }
         void News() { double g = Now - LastNews; if (g > Gap) { Gap = g; GapAt = Now; } LastNews = Now; }
         double[] tides = { 46, 142, 335, 590 };
         bool WantTide() { var s = Sim.S; if (!Sim.CanTide) return false; if (Who == Sort.Careful) return s.Tides < 4 && s.Level >= tides[s.Tides];
@@ -23,7 +26,7 @@ namespace Bail.Bot
                 if (Who == Sort.Idle && Now > 900 && Now % 1200 < .11 + (Now < 901 ? 1 : 0)) Leave();
                 Turn(.1);
             }
-            News();
+            News(); New("end");
         }
         void Leave() { string t = Sim.Save(); awayCount++; double gone = awayCount % 12 == 0 ? 8 * 3600 : 1140; Clock += gone; Now += gone; Sim = Sim.Load(t, out var p); if (p != null) Bad = p; var a = Sim.CatchUp(Clock); if (a != null && a.Picks.Length > 0) Sim.PickAway(a.Picks[awayCount % 3]); Drain(); Check(); }
         void Turn(double dt)
@@ -54,9 +57,9 @@ foreach (var m in Sim.MachineDefs) if (Sim.Count(m.Id) > 0 && Sim.SlotOf(m.Id) <
         void UseTools() { if (Sim.Use(Tool.Squall)) Note("squall", false); if (Sim.Use(Tool.Whale, Dest.Board)) Note("whale", false); Sim.Use(Tool.Beam); }
         bool Try(string id)
         {
-            double c = Sim.CostOf(id), fl = Sim.Flow; if (!Sim.Buy(id)) return false; int n = Sim.Count(id); var u = Shop.Find(id); if (!Bought.ContainsKey(id)) { Bought[id] = Now; int sl = Sim.SlotOf(id); AtBuy[id] = (fl, sl >= 0 ? Sim.MachineRate(sl) : 0, Sim.CoinRate); Note((u?.Name ?? Shop.Machine(id).Name) + "  " + Fmt.Coin(c) + "   (income " + Fmt.Coin(Sim.CoinRate) + ", flow " + Fmt.Coin(fl) + ")"); } else { if (Sim.IsMilestone(n) || id == "bucket") News(); if (u == null && Sim.IsMilestone(n)) Note(Shop.Machine(id).Name + " level " + n); News(); } return true;
+            double c = Sim.CostOf(id), fl = Sim.Flow; if (!Sim.Buy(id)) return false; int n = Sim.Count(id); var u = Shop.Find(id); if (!Bought.ContainsKey(id)) { Bought[id] = Now; int sl = Sim.SlotOf(id); AtBuy[id] = (fl, sl >= 0 ? Sim.MachineRate(sl) : 0, Sim.CoinRate); Note((u?.Name ?? Shop.Machine(id).Name) + "  " + Fmt.Coin(c) + "   (income " + Fmt.Coin(Sim.CoinRate) + ", flow " + Fmt.Coin(fl) + ")"); } else { if (id == "pontoon") New(id + n); if (u == null && Sim.IsMilestone(n)) Note(Shop.Machine(id).Name + " level " + n); News(); } return true;
         }
-        void Drain() { foreach (var e in Sim.Events) { if (e.Type == Ev.Station && e.A >= Sim.StationAt(Sim.S.EverBest) && !stations.Contains((int)e.A)) { stations.Add((int)e.A); Note("-- " + e.Id + " --"); } if (e.Type == Ev.Milestone && e.Id == "bucket") Note("bucket is now a " + Sim.VesselName); if (e.Type == Ev.Find || e.Type == Ev.Letter) News(); } Sim.Events.Clear(); }
+        void Drain() { foreach (var e in Sim.Events) { if (e.Type == Ev.Station && e.A >= Sim.StationAt(Sim.S.EverBest) && !stations.Contains((int)e.A)) { stations.Add((int)e.A); Note("-- " + e.Id + " --"); } if (e.Type == Ev.Milestone && e.Id == "bucket") Note("bucket is now a " + Sim.VesselName); if (e.Type == Ev.Find || e.Type == Ev.Letter || e.Type == Ev.BeamWake) { New(e.Type + e.Id + e.A); News(); } } Sim.Events.Clear(); }
         readonly HashSet<int> stations = new();
         void Check()
         {

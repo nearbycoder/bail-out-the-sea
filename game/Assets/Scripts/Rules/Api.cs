@@ -41,7 +41,7 @@ namespace Bail.Rules
         // added by the rules
         public Dictionary<string, double> Paid = new();                              // what each either/or choice cost this tide, for exact refunds
         public double HeavePull, HeaveClock, SquallLeft, SquallDrunk, SquallSteer, BeamOn, BeamHeld, SingLeft, CoinRate, HandFlow, RunTime; public long FindTally; public double FindClock, FindCoin;
-        public bool AutoSluice = true, AutoBuy = true, Told; public double EndTime, Ebb, EbbFrom;
+        public bool AutoSluice = true, AutoBuy = true, Told; public double EndTime, Ebb, EbbFrom, Still;   // Still: seconds since anything new happened; letters and finds wait for a quiet moment
     }
     /// <summary>What happened while away: credited in full up to the cap, shown as a scene and a pick of one of three things washed up.</summary>
     public sealed class Away { public double Seconds, Credited, Metres, Coin, Litres; public string[] Picks = Array.Empty<string>(); }

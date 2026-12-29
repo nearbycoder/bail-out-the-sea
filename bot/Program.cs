@@ -10,10 +10,11 @@ namespace Bail.Bot
     static class Program
     {
         static int fails; static void Is(bool ok, string what) { Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what); if (!ok) fails++; }
-        static readonly double[] Target = { 0, 2.4, 8, 13, 18, 29.5, 37, 48, 63, 84, 101, 130, 147, 178, 196, 212 };
+        static readonly double[] Target = { 0, 2.4, 8, 13, 18, 29.5, 38, 54, 71, 90, 107, 130, 150, 168, 183, 196 };
         static int Main(string[] a)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew(); if (a.Length > 0 && a[0] == "tune") return Tune(a.Length > 1 ? int.Parse(a[1]) : 14, a.Contains("costs"));
+            if (a.Length > 1 && a[0] == "who") { var w = new Player(Enum.Parse<Player.Sort>(a[1], true)); w.Run(a[1] == "idle" ? 14 * 86400 : 12 * 3600); Print(w, false); if (a.Contains("new")) foreach (var (t, k) in w.NewAt) Console.WriteLine($"  new {t / 60,6:0.0} min  {k}"); Console.WriteLine($"  {Fmt.Time(w.Now)}, {w.Sim.S.Tides} tides, level {w.Sim.S.EverBest:0}, longest wait {w.Gap:0} s at {w.GapAt / 60:0} min, for something new {w.NewGap:0} s at {w.NewGapAt / 60:0} min {w.Bad}\n  waits over 90 s for something new: " + string.Join(", ", w.Waits.Select(x => $"{x.G:0} s at {x.T / 60:0} min"))); return 0; }
             var careful = new Player(Player.Sort.Careful); careful.Run(8 * 3600); Print(careful, a.Contains("all"));
             Console.WriteLine("\nCareful player"); var c = careful; double M(int i) => c.Reach[i] / 60;
             Is(c.Bad == null, "nothing broke " + c.Bad); Is(c.Sim.S.Ended, "reached the end"); Is(c.FirstPail >= .03 && c.FirstPail <= .055, $"first pail lowers the sea by {c.FirstPail * 100:0.0} cm (3 to 5)");

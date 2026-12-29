@@ -10,7 +10,11 @@ namespace Bail.Rules
         public Sim() { Start(); }
         public Sim(State s) { S = s ?? new State(); Start(); }
         void Start() { while (S.Slots.Count < 6) S.Slots.Add(new Slot()); Refresh(); S.Station = StationAt(S.Level); foreach (var l in Story.Letters) if (l.AtLevel <= 0 && !S.Letters.Contains(l.Id)) { S.Letters.Add(l.Id); Say(Ev.Letter, l.Id); } }
-        void Say(Ev t, string id = null, double a = 0, double b = 0) { if (Events.Count > 400) Events.RemoveRange(0, 200); if (!quiet) Events.Add(new Event { Type = t, Id = id, A = a, B = b }); }
+        void Say(Ev t, string id = null, double a = 0, double b = 0)
+        {
+            if (t == Ev.Find || t == Ev.Letter || t == Ev.Act || t == Ev.TideStart || t == Ev.BeamWake || !Remembered && (t == Ev.Station || t == Ev.Milestone || t == Ev.Bought && a <= 1)) S.Still = 0;
+            if (Events.Count > 400) Events.RemoveRange(0, 200); if (!quiet) Events.Add(new Event { Type = t, Id = id, A = a, B = b });
+        }
         bool quiet;                                                              // catching up: things happen, nobody shouts
 
         // small deterministic dice, seeded from the state
@@ -55,10 +59,10 @@ namespace Bail.Rules
             S.FindTally++; c.Found = Fish(); if (c.Found != null) coin += S.FindCoin;
             c.Dest = d; c.Litres = litres; c.Coin = coin; c.Clean = clean; c.Missed = miss; c.Streak = S.Streak; return c;
         }
-        double throwRoom = 3, handSum;
-        Find Fish()                                                             // one throw in thirty brings something up; never a wait longer than sixty
+        double throwRoom = 3, handSum; const double Lull = 90;
+        Find Fish()                                                             // lost things come up when nothing else is new: for sure after Lull seconds of quiet, by luck after half of that, and never a wait longer than 120 throws
         {
-            double tries = S.FindTally * (Own("spyglass") ? 2 : 1) / (double)blobs; if (tries < 9 || Dice() > .035 * (Own("spyglass") ? 2 : 1) / blobs && tries < 60) return null;
+            double keen = Own("spyglass") ? 2 : 1, tries = S.FindTally * keen / blobs; if (tries < 9 || S.Still * keen < Lull && tries < 120 && (S.Still * keen < Lull / 2 || Dice() > .035 * keen / blobs)) return null;
             Find best = null; int n = 0; foreach (var f in Story.Finds) if (f.Station <= S.Station && !S.Finds.Contains(f.Id)) { bool here = f.Station == S.Station; if (best != null && best.Station == S.Station && !here) continue; if (best != null && here && best.Station != S.Station) n = 0; n++; if (Dice() < 1.0 / n) best = f; }
             if (best == null) return null; S.FindTally = 0; S.FindClock = 0; Take(best); return best;
         }
@@ -85,10 +89,10 @@ namespace Bail.Rules
         public void Steer(Tool t, double quality, double dt)
         {
             quality = Unit(quality); dt = Safe(dt, 1); double k = 1 - Math.Exp(-dt * 3); if (t == Tool.Squall && S.SquallLeft > 0) S.SquallSteer += (quality - S.SquallSteer) * k;
-            if (t == Tool.Beam && S.BeamOn > 0) { double l = Safe(beamFlow * 5 * quality * dt); Pour(Dest.Sky, l, 1); S.BeamHeld += quality * dt * (Own("lens") ? 2 : 1); if (S.BeamHeld >= 3 && Woken < Lamps) { S.BeamHeld = 0; var w = new int[Woken + 1]; Array.Copy(S.Woken, w, Woken); w[Woken] = Woken; S.Woken = w; Refresh(); Say(Ev.BeamWake, null, Woken - 1, Woken); } }
+            if (t == Tool.Beam && S.BeamOn > 0) { double l = Safe(beamFlow * 5 * quality * dt); Pour(Dest.Sky, l, 1); S.BeamHeld += quality * dt * (Own("lens") ? 2 : 1); if (S.BeamHeld >= 3 && Woken < Lamps && EverDeep >= LampAt(Woken)) { S.BeamHeld = 0; var w = new int[Woken + 1]; Array.Copy(S.Woken, w, Woken); w[Woken] = Woken; S.Woken = w; Refresh(); Say(Ev.BeamWake, null, Woken - 1, Woken); } }
         }
-        /// <summary>How many lamps of the deep can be woken, and how many are.</summary>
-        public const int Lamps = 24; public int Woken => S.Woken.Length;
+        /// <summary>How many lamps of the deep can be woken, the depth where each one hangs, and how many are awake.</summary>
+        public const int Lamps = 24; public static double LampAt(int n) => 400 + 24 * n; public int Woken => S.Woken.Length;
         public double SquallLength => 14; public double BeamLength => Own("lens") ? 16 : 8; public double WhaleEvery => 150 / (Own("song") ? 2 : 1) / (Own("k_jar") ? 2 : 1);
         double squallFlow, beamFlow;
 

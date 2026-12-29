@@ -4,7 +4,7 @@
 # Builds in its own light bloodshot checkout in memory, like build.sh, so nobody waits for anybody.
 R="$(cd "$(dirname "$0")/.." && pwd)"; T=bail_surfaces; O="$R/build/surfaces"; mkdir -p "$O"
 M="$R/build/ram/bs"; [ -d "$M" ] || M="$R/build/bloodshot"; B="${BLOODSHOT:-$R/build/ram/bs-surfaces}"
-if [ ! -f "$B/.ready" ]; then mkdir -p "$B"; (cd "$M" && tar --exclude=./.toolchain --exclude="./target/bail_*" --exclude=./target/celadon --exclude=./.git --exclude="./src/examples/studies/*" -cf - .) | tar -C "$B" -xf -; ln -sfn "$(readlink -f "$M/.toolchain")" "$B/.toolchain"; touch "$B/.ready"; fi
+if [ ! "$B" -ef "$M" ] && [ ! -f "$B/.ready" ]; then mkdir -p "$B"; (cd "$M" && tar --exclude=./.toolchain --exclude="./target/bail_*" --exclude=./target/celadon --exclude=./.git --exclude="./src/examples/studies/*" -cf - .) | tar -C "$B" -xf -; ln -sfn "$(readlink -f "$M/.toolchain")" "$B/.toolchain"; touch "$B/.ready"; fi
 D="$B/src/examples/studies/$T"; mkdir -p "$D"; cmp -s "$R/models/surfaces.blood" "$D/main.blood" || cp "$R/models/surfaces.blood" "$D/main.blood"
 export BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$R/build/ram/cache-surfaces}"
 cd "$B" && ./scripts/bloodshot build "$T" 2>&1 | grep -vE '^(ok|note):' | head -${MAX:-60}; [ "${PIPESTATUS[0]}" = 0 ] || exit 1
