@@ -13,3 +13,5 @@
 - **Leaner sound in the browser and on phones**, full quality on computers.
 - **The trench may be dark, but never black.** The smokers were unreadable; the vents now light their walls. At the plug a light beside the moon had burnt her and the water white; it is a fifth of what it was.
 - **Low and Medium draw the world once, not twice.** Corner shade used to need a second pass over everything; there it now comes from the depth that is there anyway. The reflection, drawn every second frame, uses the coarsest models. The most expensive frame is now cheaper than the cheapest one was.
+- **1.0.1 went out at 15:36 on 29 December**, all four downloads and the browser game together. The builds before it died with the program that had started them, so long builds now run as services of the user.
+- **Phones get their own textures in the browser.** The first full build silently kept the computer's kind, which a phone unpacks to four bytes a pixel. The material sheets are ASTC 5x5, the rest 6x6.
