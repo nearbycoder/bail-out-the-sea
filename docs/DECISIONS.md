@@ -11,5 +11,5 @@
 - **Moving on goes under water, through a short dip to dark.** The camera used to fly through the houses.
 - **Coarser versions of far models are made while the game loads**, not shipped: no download, and a third fewer triangles on browsers and phones. The near version is always the full one.
 - **Leaner sound in the browser and on phones**, full quality on computers.
-- **The trench may be dark, but never black.** The smokers were unreadable; the vents now light their walls. The moon's road on the water is bent down softly so that it never burns out to white.
+- **The trench may be dark, but never black.** The smokers were unreadable; the vents now light their walls. At the plug a light beside the moon had burnt her and the water white; it is a fifth of what it was.
 - **Low and Medium draw the world once, not twice.** Corner shade used to need a second pass over everything; there it now comes from the depth that is there anyway. The reflection, drawn every second frame, uses the coarsest models. The most expensive frame is now cheaper than the cheapest one was.
