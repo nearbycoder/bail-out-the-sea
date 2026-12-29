@@ -6,7 +6,7 @@ R="$(cd "$(dirname "$0")/.." && pwd)"; [ "${BUILD:-0}" = 1 ] && { "$R/tools/dev.
 P="${PLAYER:-$(ls -t "$R"/build/dev/*.x86_64 "$R"/build/ram/dev/*.x86_64 2>/dev/null | head -1)}"; [ -x "$P" ] || { echo "no player: tools/dev.sh"; exit 1; }
 # At most three players at a time; each runs from its own hard-linked copy, so a build that finishes meanwhile disturbs nobody.
 while :; do for n in 1 2 3; do exec 8>"/tmp/bail/play.$n"; flock -n 8 && break 2; done; sleep 1; done
-C="/tmp/bail/run-$$"; cp -al "$(dirname "$P")" "$C" 2>/dev/null || cp -a "$(dirname "$P")" "$C"; P="$C/$(basename "$P")"; trap 'rm -rf "$C"' EXIT
+C="/tmp/bail/run-$$"; cp -al "$(dirname "$P")" "$C" 2>/dev/null || { rm -rf "$C"; cp -a "$(dirname "$P")" "$C"; }; P="$C/$(basename "$P")"; trap 'rm -rf "$C"' EXIT
 Q="$(mktemp /tmp/bail/silent.XXXX)"; printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$Q"; E=(); [ "${LOUD:-0}" = 1 ] || E=(PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=nonexistent ALSA_CONFIG_PATH="$Q")
 W="${S%x*}" H="${S#*x}" nice -n 19 "$R/tools/nested.sh" timeout -k 5 "${LIMIT:-240}" env "${E[@]}" "$P" -force-vulkan -screen-fullscreen 0 -screen-width "${S%x*}" -screen-height "${S#*x}" -logFile "$L" -out "$O" -do "$@" >/dev/null 2>&1 8>&-; X=$?; rm -f "$Q"
 grep -aE "^TEST|Exception|^Error|Shader error" "$L" | awk '!s[$0]++' | head -${MAX:-60}; echo "exit $X, pictures in $O, log $L"; exit $X

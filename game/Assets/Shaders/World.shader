@@ -55,9 +55,9 @@ Shader "Bail/World"
                 c = max(c, 0); b = max(b-c, 0); a = max(a-c, 1e-3); t = b/(a+b); 
             }
             static const half DULL[5] = { .7, .85, .85, .5, .9 };
-            half4 frag(V i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
+            half4 frag(V i, bool face : SV_IsFrontFace) : SV_Target
             {
-                MirrorCut(i.ws); half flip = IS_FRONT_VFACE(face, 1, -1);
+                MirrorCut(i.ws); half flip = face ? 1 : -1;
                 float L = floor(i.mat.x*255+.5); /* a float on purpose: some WebGL drivers round small whole numbers in registers to nought */
                 half3 gn = normalize(i.n)*flip, on = normalize(i.on)*flip, n = gn, alb = max(i.col.rgb, 0); half rough = i.mat.y, metal = i.mat.z, e8 = i.mat.w*255; half glow = e8 < 127.5 ? e8/127 : 0, sss = e8 < 127.5 ? 0 : (e8-128)/127*LAB_SSS;
                 float3 eye = _WorldSpaceCameraPos-i.ws; float dist = length(eye); float3 view = eye/dist; half occ = lerp(1, i.col.a, LAB_AO); float3 dx = ddx(i.os), dy = ddy(i.os);
