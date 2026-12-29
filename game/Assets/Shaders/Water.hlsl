@@ -13,6 +13,7 @@ float4 _SeaC;                         // middle of the calm water xz, how much o
 float4 _Surge;                        // the tide wave: z of its crest, height, width, foam
 float4 _WhirlA, _WhirlB;              // A: middle xz, radius, depth. B: turn (radians), swirl of the foam, rim height
 float4 _Rip[16]; float _RipN;         // rings: xz, age in seconds, strength
+float4 _MoonAt;                       // where the moon hangs, and how much of a road she lays on the water
 float _SeaT, _InMirror, _ReflectOn;   // time that never gets large; 1 while the mirror camera draws
 float4x4 _ReflectM;                   // world to picture, for _Reflect
 TEXTURE2D(_Reflect); SAMPLER(sampler_Reflect);
@@ -77,6 +78,7 @@ float Glint2(float3 n, float3 v, float3 l, float rough) { float3 h = normalize(v
 float3 LampsOn(float3 ws, float3 n, float3 v, float rough)
 {
     float3 l = _LampPos.xyz-ws; float d = max(length(l), .01); l /= d; float3 c = _LampCol.rgb*(Glint2(n, v, l, rough+.05)*.7+Glint2(n, v, l, .3)*.07)*saturate(1.25-d/max(_LampPos.w, .01))*step(.01, _LampPos.w);
+    [branch] if (_MoonAt.w > .001) { l = normalize(_MoonAt.xyz-ws); c += float3(.80, .90, 1)*_MoonAt.w*(Glint2(n, v, l, rough+.05)*.6+Glint2(n, v, l, .24)*.10); }
     #if !_LITE
     [loop] for (int i = 0; i < GLIMS; i++) { float r = _Glim[i].w*2.6; l = _Glim[i].xyz-ws; d = max(length(l), .01); [branch] if (d < r) { l /= d; c += _GlimCol[i].rgb*(Glint2(n, v, l, rough+.08)+Glint2(n, v, l, .3)*.12)*saturate(1.2-d/r); } }
     #endif

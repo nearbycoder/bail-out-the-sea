@@ -16,7 +16,7 @@ namespace Bail
         {
             g = game; root = new GameObject("Fx").transform; Paint();
             drops = Make("drops", 1, null, 0f, 1.15f, 700, 14, ParticleSystemRenderMode.Stretch); var dr = drops.GetComponent<ParticleSystemRenderer>(); dr.lengthScale = 1.6f; dr.velocityScale = .035f; beads = Make("beads", 1, null, 0f, 1.15f, 500, 12);
-            sheet = Make("sheet", 5, CrownT, 0.25f, 1f, 160, 9, ParticleSystemRenderMode.VerticalBillboard); Size(sheet, .35f, 1.25f, 1); Fade(sheet, .9f, .5f); mist = Make("mist", 3, null, 0f, 1f, 260, -.15f); Size(mist, .5f, 1.6f, 2.4f); Fade(mist, .12f, .3f); Drag(mist, 1.6f); Spin(mist, 40);
+            sheet = Make("sheet", 5, CrownT, 0.25f, 1f, 160, 9, ParticleSystemRenderMode.VerticalBillboard); Size(sheet, .35f, 1.25f, 1); Fade(sheet, .9f, .5f); mist = Make("mist", 3, null, .3f, 1.5f, 260, -.15f); Size(mist, .5f, 1.6f, 2.4f); Fade(mist, .12f, .3f); Drag(mist, 1.6f); Spin(mist, 40);
             foam = Make("foam", 5, RingT, 0.2f, 1f, 90, 0, ParticleSystemRenderMode.HorizontalBillboard); Size(foam, .15f, .8f, 1); Fade(foam, .1f, .3f); ring = Make("ring", 5, RingT, .35f, 1.5f, 60, 0, ParticleSystemRenderMode.HorizontalBillboard); Size(ring, .2f, .9f, 1); Fade(ring, .05f, .3f);
             spark = Make("spark", 5, Star, .6f, 2.2f, 420, 1.6f); Size(spark, 1, .7f, 0); Drag(spark, 1.1f); Spin(spark, 160); steam = Make("steam", 3, null, 0f, 1f, 240, -.5f); Size(steam, .3f, 1.1f, 2.2f); Fade(steam, .2f, .4f); Drag(steam, .8f); Spin(steam, 30);
             leaf = Make("leaf", 5, LeafT, 0f, 1f, 160, .7f); Drag(leaf, .9f); Spin(leaf, 220); var n = leaf.noise; n.enabled = true; n.strength = 1.1f; n.frequency = .5f; dust = Make("dust", 3, null, 0f, 1f, 160, -.03f); Size(dust, .4f, 1.4f, 2); Fade(dust, .1f, .3f); Drag(dust, 2.2f); Spin(dust, 30);
@@ -52,20 +52,20 @@ namespace Bail
         {
             size = Mathf.Clamp(size, .05f, 1.4f); float s = Mathf.Lerp(.5f, 3.4f, Mathf.Clamp01(size)), up = Mathf.Lerp(2.6f, 8.5f, size); int n = N(22 + 64 * size);
             for (int i = 0; i < n; i++) { float a = (i + R(0, .8f)) / n * 6.283f, ring01 = R(.35f, 1); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); float u = up * R(.35f, 1) * (1.15f - ring01 * .5f); Emit(i % 3 == 0 ? beads : drops, p + d * s * .18f * ring01, d * (up * .42f * ring01) + Vector3.up * u, R(.07f, .19f) * (.8f + size * 1.4f), R(.5f, 1) + size * .25f, Water(R(0, 1), R(.8f, 1))); }
-            int k = N(4 + 5 * size); for (int i = 0; i < k; i++) { float a = i * 6.283f / k + R(0, .5f); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); EmitWide(sheet, p + d * s * .3f + Vector3.up * s * .1f, d * s * .8f + Vector3.up * up * .34f, new Vector3(s * R(.55f, .85f), s * R(.6f, 1.05f), 1), R(.38f, .56f) + size * .2f, Water((i & 1) == 0 ? .95f : .3f, .8f)); }
+            int k = N(4 + 5 * size); for (int i = 0; i < k; i++) { float a = i * 6.283f / k + R(0, .5f); var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); EmitWide(sheet, p + d * s * .3f + Vector3.up * s * .1f, d * s * .8f + Vector3.up * up * .34f, new Vector3(s * R(.65f, 1), s * R(.8f, 1.35f), 1), R(.38f, .56f) + size * .2f, Water((i & 1) == 0 ? .95f : .3f, .8f)); }
             int m = N(3 + 6 * size); for (int i = 0; i < m; i++) Emit(mist, p + Rnd() * s * .3f + Vector3.up * s * .25f, Rnd() * s * .6f + Vector3.up * R(.3f, 1.1f) * s * .6f, s * R(.5f, 1), R(.6f, 1.4f) + size * .5f, Spray(.3f), R(0, 360));
             if (water) { Emit(foam, p + Vector3.up * .04f, Vector3.zero, s * 2.6f, .9f + size * .7f, Water(.9f, .55f), R(0, 360)); Emit(foam, p + Vector3.up * .05f, Vector3.zero, s * 1.5f, .6f + size * .5f, Water(1, .6f), R(0, 360)); }
         }
         Vector3 Rnd() => new(R(-1, 1), R(-1, 1), R(-1, 1));
         public void Drops(Vector3 p, Vector3 v, int n, float size) { n = N(n); float sp = .25f + v.magnitude * .1f; for (int i = 0; i < n; i++) Emit((i & 1) == 0 ? drops : beads, p + Rnd() * size * .5f, v * R(.75f, 1.05f) + Rnd() * sp, size * R(.5f, 1.2f), R(.35f, .8f), Water(R(.3f, 1), R(.6f, .95f))); }
         public void Mist(Vector3 p, float size) { int n = N(3 + size * 2); for (int i = 0; i < n; i++) Emit(mist, p + Rnd() * size * .4f, Rnd() * size * .3f + Vector3.up * .25f, size * R(.7f, 1.4f), R(.8f, 1.7f), Spray(.2f), R(0, 360)); }
-        public void Sparkle(Vector3 p, int n, Color c) { n = N(n); for (int i = 0; i < n; i++) { var d = Rnd().normalized; d.y = Mathf.Abs(d.y) + .3f; Emit(spark, p + d * .15f, d * R(1.2f, 4.2f), R(.06f, .2f), R(.45f, 1.05f), c * R(.8f, 1.6f), R(0, 360)); } }
+        public void Sparkle(Vector3 p, int n, Color c) { n = N(n); for (int i = 0; i < n; i++) { var d = Rnd().normalized; d.y = Mathf.Abs(d.y) + .3f; Emit(spark, p + d * .15f, d * R(1.2f, 4.2f), R(.06f, .2f), R(.45f, 1.05f), c * (R(.7f, 1) / Mathf.Max(1, c.maxColorComponent)), R(0, 360)); } }
         public void Steam(Vector3 p, float size) { int n = N(4 + size * 4); for (int i = 0; i < n; i++) Emit(steam, p + Rnd() * size * .25f, new Vector3(R(-.4f, .4f), R(1, 2.4f), R(-.4f, .4f)) * size, size * R(.6f, 1.2f), R(1.2f, 2.6f), Color.Lerp(Water(.9f, .32f), new Color(1, 1, 1, .32f), .4f), R(0, 360)); }
         public void Leaves(Vector3 p, int n) { n = N(n); for (int i = 0; i < n; i++) { var c = Color.HSVToRGB(R(.2f, .34f), R(.5f, .8f), R(.35f, .75f)); Emit(leaf, p + Rnd() * .8f, Rnd() * 2.4f + Vector3.up * R(1.5f, 4), R(.09f, .2f), R(1.2f, 2.4f), c * Color.Lerp(air, sun, .7f), R(0, 360)); } }
         public void Dust(Vector3 p, int n) { n = N(n); for (int i = 0; i < n; i++) { var d = Rnd(); d.y = Mathf.Abs(d.y) * .3f; Emit(dust, p + d * .5f, d * R(1, 2.6f), R(.4f, .9f), R(.7f, 1.5f), new Color(.72f * sun.r, .66f * sun.g, .56f * sun.b, .24f), R(0, 360)); } }
-        public void Coins(Vector3 p, int n) { n = N(n); for (int i = 0; i < n; i++) { var d = Rnd(); d.y = 0; Emit(coin, p + d * .2f, d * R(.6f, 1.7f) + Vector3.up * R(3.2f, 5.4f), R(.2f, .3f), R(.65f, .95f), new Color(1, .80f, .34f, 1), R(0, 360)); } }
+        public void Coins(Vector3 p, int n) { n = N(n); for (int i = 0; i < n; i++) { var d = Rnd(); d.y = 0; Emit(coin, p + d * .2f, d * R(.6f, 1.7f) + Vector3.up * R(3.2f, 5.4f), R(.2f, .3f), R(.65f, .95f), new Color(1, .72f, .24f, 1), R(0, 360)); } }
         /// <summary>A flat ring of light that runs outward.</summary>
-        public void Ring(Vector3 p, float radius, Color c, float seconds) => Emit(ring, p, Vector3.zero, radius * 2.2f, seconds, c, R(0, 360));
+        public void Ring(Vector3 p, float radius, Color c, float seconds) { float m = Mathf.Max(1, c.maxColorComponent); c = new Color(c.r / m, c.g / m, c.b / m, c.a); Emit(ring, p, Vector3.zero, radius * 2.2f, seconds, c, R(0, 360)); }   // particle colours stop at 1: scaled down together, or gold turns lemon
         public void Foam(Vector3 p, float radius, float seconds) => Emit(foam, p + Vector3.up * .04f, Vector3.zero, radius * 2.2f, seconds, Water(.95f, .4f), R(0, 360));
 
         // ---- numbers: one per mouth, they add up instead of piling up
@@ -85,7 +85,7 @@ namespace Bail
             if (amount <= 0) return; foreach (var n in nums) if (n.Coin && n.T.gameObject.activeSelf && n.Age < .75f && (n.At - p).sqrMagnitude < 4) { n.Sum += amount; Write(n, "+" + Fmt.Coin(n.Sum)); n.Age = .08f; n.Punch = clean ? 1.4f : 1; if (clean) n.C = Gold; n.Size = Mathf.Min(1.7f, n.Size + .06f); return; }
             var k = Free(); k.Coin = true; k.Sum = amount; Start(k, p, "+" + Fmt.Coin(amount), clean ? Gold : Cream, clean ? 1.25f : 1, 1.3f);
         }
-        public static readonly Color Gold = new(1, .80f, .25f), Cream = new(1, .95f, .84f), Ink = new(.06f, .1f, .14f, .8f), Green = new(.55f, .86f, .4f), Sky = new(.78f, .9f, 1);
+        public static readonly Color Gold = new(1, .69f, .15f), Cream = new(1, .95f, .84f), Ink = new(.06f, .1f, .14f, .8f), Green = new(.55f, .86f, .4f), Sky = new(.78f, .9f, 1);
 
         public void Tick(float dt)
         {

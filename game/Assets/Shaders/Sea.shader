@@ -81,7 +81,7 @@ Shader "Bail/Sea"
                 c = c*lerp(1, .88*lerp(.66, 1, shade)*(1+.16*crest), body)+turq*body*.48*exp(-un2*.05)*_TuneA.z; c += (LampLight(i.ws, up1)*1.1+GlimLight(i.ws, up1)*.8)*(_WaterDeep.rgb+float3(.002, .014, .015))*body*_TuneA.z;
                 c = max(lerp(dot(c, float3(.3, .55, .15)), c, 1.14), 0);
                 // Light through the thin tops of waves, and through the wall of the tide.
-                float thin = saturate(crest*.5+.32)*saturate(off.y*1.6+.12)+saturate(sg.x*.16)*(.5+.5*saturate(sg.x/max(_Surge.y, .5)))+saturate(length(fine)*.35-.1)*.25; c += WaterGlow(v, n, saturate(thin))*(.35+.65*shade)*_TuneB.w;
+                float thin = saturate(crest*.5+.32)*saturate(off.y*1.6+.12)+saturate(sg.x*.16)*(.5+.5*saturate(sg.x/max(_Surge.y, .5)))+saturate(length(fine)*.35-.1)*.25; c += turq*saturate(sg.x*.14)*smoothstep(.15, .9, sg.x/max(_Surge.y, .5))*(1+_Surge.w)*.9; c += WaterGlow(v, n, saturate(thin))*(.35+.65*shade)*_TuneB.w;
                 // ---- above: the mirror. At a slant the eye sees mostly the sides of ripples that lean towards it, so the far sea is darker than its sky
                 float nv = max(dot(n, v), .02), fr = .026+.974*pow(1-nv, 5)/(1+rough*3.4); float3 r = reflect(-v, n); r.y = max(abs(r.y), .012); float3 sky = Unfog(SkyBase(normalize(r)), air, haze*.7); float mirror = _ReflectOn*LAB_MIRROR*(1-inside*.8);
                 { float4 s = Mirrored(i.ws, normalize(float3(r.x, max(r.y, .03), r.z)), dist, saturate(lost*.9+.05)); sky = lerp(sky, Unfog(s.rgb, air, haze), mirror*s.a); }

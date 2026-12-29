@@ -25,7 +25,7 @@ namespace Bail
         void Begin(ScriptableRenderContext _, Camera q)
         {
             bool me = q == cam; Shader.SetGlobalFloat(In1, me ? 1 : 0); Shader.SetGlobalFloat(In2, me ? 1 : 0); Shader.SetGlobalTexture(Tex, me || !rt ? Texture2D.blackTexture : rt);
-            if (me) { bias = QualitySettings.lodBias; QualitySettings.lodBias = bias * .5f; }
+            if (me) { bias = QualitySettings.lodBias; QualitySettings.lodBias = bias * .38f; }
         }
         void End(ScriptableRenderContext _, Camera q) { if (q == cam) QualitySettings.lodBias = bias; }
         public void Dispose() { RenderPipelineManager.beginCameraRendering -= Begin; RenderPipelineManager.endCameraRendering -= End; if (rt) rt.Release(); if (cam) Object.Destroy(cam.gameObject); }

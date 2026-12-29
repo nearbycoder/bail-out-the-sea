@@ -20,7 +20,7 @@ namespace Bail
         readonly Transform[] hull = new Transform[MaxHulls]; readonly Vector3[] hullSize = new Vector3[MaxHulls]; readonly double[] phase = new double[Waves];
         int rings; double time; Game g; Transform grid; Material mat; Mesh mesh; Mirror mirror; internal Mirror Glass => mirror; Pass pass; Camera eye; float chop = 1; Vector2 calm; bool calmSet;
         Vector4 whirlA, whirlB; Vector3 whirlAt; float whirlR, whirlS, turn; float swell, swellGo, surgeZ = 1e4f, surgeH;
-        static class Id { public static readonly int WvA = P("_WvA"), WvB = P("_WvB"), SeaC = P("_SeaC"), Surge = P("_Surge"), WhirlA = P("_WhirlA"), WhirlB = P("_WhirlB"), Rip = P("_Rip"), RipN = P("_RipN"), T = P("_SeaT"), HullA = P("_HullA"), HullB = P("_HullB"), HullN = P("_HullN"), N = P("_SeaN"), Foam = P("_SeaFoam"), Scene = P("_SeaScene"); static int P(string s) => Shader.PropertyToID(s); }
+        static class Id { public static readonly int WvA = P("_WvA"), WvB = P("_WvB"), SeaC = P("_SeaC"), Surge = P("_Surge"), WhirlA = P("_WhirlA"), WhirlB = P("_WhirlB"), Rip = P("_Rip"), RipN = P("_RipN"), T = P("_SeaT"), HullA = P("_HullA"), HullB = P("_HullB"), HullN = P("_HullN"), N = P("_SeaN"), Foam = P("_SeaFoam"), Scene = P("_SeaScene"), Moon = P("_MoonAt"); static int P(string s) => Shader.PropertyToID(s); }
 
         /// <summary>How strong the weather is on the water, 1 = normal. Calm in the trench, wild on the tide.</summary>
         public float Weather = 1;
@@ -55,6 +55,7 @@ namespace Bail
             // the tide wave: comes in from the open sea, goes under you, breaks on the wall, and again
             swell = Mathf.MoveTowards(swell, swellGo, dt * .7f);
             if (swell > .01f) { surgeZ -= dt * (26 + 20 * swell); if (surgeZ < -60) surgeZ = calm.y + 240; surgeH = Mathf.Lerp(surgeH, 1.2f + 5.2f * swell, 1 - Mathf.Exp(-dt * 1.2f)); } else { surgeH = Mathf.MoveTowards(surgeH, 0, dt * 4); surgeZ = calm.y + 240; }
+            if (g.World != null) { var m = g.World.MoonPos; Shader.SetGlobalVector(Id.Moon, new Vector4(m.x, m.y, m.z, Mathf.Lerp(.12f, 1.1f, Mathf.InverseLerp(.05f, .4f, g.Env.Dark)))); }
             Push(); WaterBlob.TickAll(dt);
         }
         void Push()
@@ -72,7 +73,7 @@ namespace Bail
             if (!eye || !eye.isActiveAndEnabled) { eye = Camera.main; if (!eye) return; var d = eye.GetUniversalAdditionalCameraData(); d.requiresColorOption = CameraOverrideOption.On; d.requiresDepthOption = CameraOverrideOption.On; }
             var p = eye.transform.position; var f = eye.transform.forward; float y = g.Env.WaterY, up = Mathf.Max(0, p.y - y); var fl = new Vector2(f.x, f.z); float ahead = Mathf.Min(11, up * 1.6f + 3); var c = new Vector2(p.x, p.z) + fl * ahead; const float snap = .22f;
             grid.position = new Vector3(Mathf.Round(c.x / snap) * snap, y, Mathf.Round(c.y / snap) * snap);
-            int q = g.Env.Tier; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .8f; mirror.Frame(eye, y, size, q >= 3, q >= 3 || Time.captureFramerate > 0 ? 1 : 2); WaterBlob.DrawAll();
+            int q = g.Env.Tier; bool off = (g.Set.LabOff & (1 << 6)) != 0; float size = off ? 0 : MirrorSize >= 0 ? MirrorSize : q == 0 ? .28f : q == 1 ? .4f : q == 2 ? .55f : .7f; mirror.Frame(eye, y, size, q >= 3, q >= 3 || Time.captureFramerate > 0 ? 1 : 2); WaterBlob.DrawAll();
         }
 
         /// <summary>Surface height with waves, in world y.</summary>
